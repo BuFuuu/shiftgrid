@@ -62,7 +62,9 @@ class ChecksMixin:
                     if not endpoint.get("checks_adjusted", False) and status not in ("not applicable", "pending"):
                         raise ValueError(
                             f"checks for endpoint {endpoint_id} must be adjusted before running endpoint checks: "
-                            f"mark inapplicable ones 'not applicable', then POST /api/v1/endpoint/{endpoint_id}/checks-adjusted"
+                            f"decide every assigned check (run, or not applicable with a reason) with "
+                            f"POST /api/v1/endpoint/{endpoint_id}/checks-adjusted "
+                            f"{{\"decisions\": [{{\"check_id\": ..., \"run\": true}}, {{\"check_id\": ..., \"run\": false, \"reason\": ...}}]}}"
                         )
         r = self._get_or_init_result(item, endpoint_id)
 

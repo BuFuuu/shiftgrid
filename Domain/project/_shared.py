@@ -71,7 +71,7 @@ class RunAgainError(Exception):
     when the item is configured to run more times than it has been run. The
     finish is NOT applied as terminal; instead the item is reset to its starting
     state — observations kept — and the agent is told to run through it again,
-    harder. Surfaced as a 409. Phase runs do not use this exception (advancing is
+    harder. Surfaced to agents as a 200 with finished=false, looped=true. Phase runs do not use this exception (advancing is
     a valid action that loops rather than fails); they carry the message on the
     advance response instead."""
 

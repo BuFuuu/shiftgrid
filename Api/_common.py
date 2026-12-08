@@ -142,6 +142,90 @@ def _notes_gate(project, notes_old_string, notes_new_string):
         raise
 
 
+@contextmanager
+def _optional_notes_gate(project, notes_old_string, notes_new_string):
+    """Like `_notes_gate`, but never requires a diff: apply one when the caller
+    sent it (all-or-nothing with the wrapped action), do nothing otherwise. Used
+    by calls where a notes diff is welcome but not mandatory (finish verbs that
+    carry no new result, unfocus)."""
+    if notes_old_string is None and notes_new_string is None:
+        yield
+        return
+    if notes_old_string is None or notes_new_string is None:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "notes_diff_incomplete",
+                "message": "send both notes_old_string and notes_new_string, or neither.",
+            },
+        )
+    before = project.data.get("notes", "")
+    _apply_notes_edit(project, notes_old_string, notes_new_string)
+    after = project.data.get("notes", "")
+    try:
+        yield
+    except RunAgainError:
+        raise
+    except BaseException:
+        if project.data.get("notes", "") == after:
+            project.data["notes"] = before
+        raise
+
+
+def _domain_error(e: ValueError) -> HTTPException:
+    """Map a domain ValueError to 404 (unknown thing) or 409 (state conflict)."""
+    msg = str(e)
+    return HTTPException(status_code=404 if msg.startswith("unknown") else 409, detail=msg)
+
+
+# -------- auto-focus --------
+#
+# The first result write by an agent that holds nothing claims the item for it,
+# so the agent no longer needs a separate "set focused" call. An agent that
+# already holds another item of the same kind is still refused (the domain's
+# one-focused-item-per-agent rule), which keeps work strictly one at a time.
+# Only a fresh (pending / todo) item is claimed automatically: re-focusing a
+# settled item would reopen it, and that stays an explicit decision.
+
+def _auto_focus_step(project, workflow, phase_id: str, step_id: str, agent) -> None:
+    state = project.get_step_state(phase_id, step_id, workflow=workflow)
+    if state.get("disabled") or state.get("status", "pending") != "pending":
+        return
+    project.update_workflow_step(workflow, phase_id, step_id, status="focused", agent=agent.tag())
+
+
+def _auto_focus_endpoint(project, endpoint_id: str, agent) -> None:
+    endpoint = project.get_endpoint(endpoint_id)
+    if endpoint is None:
+        raise HTTPException(status_code=404, detail=f"unknown endpoint {endpoint_id}")
+    if endpoint.get("status", "todo") != "todo":
+        return
+    try:
+        project.focus_endpoint(endpoint_id, agent=agent.tag())
+    except ValueError as e:
+        raise _domain_error(e)
+
+
+def _auto_focus_check(project, check_id: str, endpoint_id: str | None, agent) -> None:
+    """Claim a global check, or the endpoint a per-endpoint check belongs to."""
+    try:
+        item = project.get_check(check_id)
+    except ValueError as e:
+        raise _domain_error(e)
+    if item.get("scope") == "global":
+        if endpoint_id:
+            return  # let the domain report the scope mismatch
+        r = (item.get("results") or {}).get("_global") or {}
+        if r.get("status", "pending") != "pending":
+            return
+        try:
+            project.set_check_status(check_id, "focused", agent=agent.tag())
+        except ValueError as e:
+            raise _domain_error(e)
+    elif endpoint_id:
+        _auto_focus_endpoint(project, endpoint_id, agent)
+
+
 def _reject_misplaced_notes_diff(body, *, diff_goes_on: str) -> None:
     """For finish verbs that take no notes diff: refuse one instead of silently
     dropping it, and say where it belongs. Previously FastAPI ignored the body,
@@ -199,6 +283,12 @@ def _enforce_notes_update(project, notes_old_string, notes_new_string) -> None:
                 ),
             },
         )
+    _apply_notes_edit(project, notes_old_string, notes_new_string)
+
+
+def _apply_notes_edit(project, notes_old_string, notes_new_string) -> None:
+    """Apply one Edit-tool-style notes edit, mapping edit failures to the same
+    400 shapes PATCH /api/v1/notes uses."""
     try:
         project.edit_notes(notes_old_string, notes_new_string)
     except NotesOldStringNotFound as e:
@@ -432,20 +522,29 @@ def _endpoint_loop_next(project, workflow, endpoint_id: str | None = None) -> Ne
         return NextAction(
             action="adjust_checks", method="POST", path=f"/api/v1/endpoint/{eid}/checks-adjusted",
             why=(
-                f"review the checks assigned to endpoint {step['endpoint_name']}: mark any that "
-                "don't apply as 'not applicable' (PUT /api/v1/check/{check_id}/status with "
-                "endpoint_id + an observation), then confirm with this call"
+                f"think through EVERY check assigned to endpoint {step['endpoint_name']} "
+                "(GET /api/v1/endpoint/{endpoint_id} lists them in checklist_links) and send one "
+                "decision per check: run=true, or run=false with the reason it does not apply here"
             ),
+            example_body={"decisions": [
+                {"check_id": "<check_id>", "run": True},
+                {"check_id": "<check_id>", "run": False, "reason": "why it does not apply to this endpoint"},
+            ]},
         )
     if kind == "run_check":
         return NextAction(
             action="run_check", method="PUT", path=f"/api/v1/check/{step['check_id']}/status",
             why=(
-                f"run check '{step['check_title']}' against endpoint {step['endpoint_name']}; "
-                f"record what you saw first (PUT /api/v1/check/{step['check_id']}/observations "
-                "with endpoint_id), then set the status"
+                f"run check '{step['check_title']}' against endpoint {step['endpoint_name']} now, "
+                "then record status + observations + command_log (every command you ran for THIS "
+                "check, with the UTC time you ran it) in this one call"
             ),
-            example_body={"status": "passed", "endpoint_id": eid},
+            example_body={
+                "status": "passed", "endpoint_id": eid,
+                "observations": "what you tested and what you saw",
+                "command_log": [{"ts": "2026-11-11T14:03:22.481Z", "title": "why you ran it",
+                                 "command": "the exact command line"}],
+            },
         )
     return NextAction(
         action="finish_endpoint", method="POST", path=f"/api/v1/endpoint/{eid}/finish",

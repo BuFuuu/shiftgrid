@@ -61,17 +61,20 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(RunAgainError)
     async def _run_again(request: Request, exc: RunAgainError):
         # Runs gate: this finish reset the item for another run instead of
-        # completing it. 409 (same family as the other recoverable finish gates)
-        # with a `run_again` code plus the run counters.
+        # completing it. Nothing went wrong, so this is a success (200), not an
+        # error — but it says plainly that the item is NOT finished yet.
         return JSONResponse(
-            status_code=409,
+            status_code=200,
             content={
-                "detail": {
-                    "error": "run_again",
-                    "message": str(exc),
-                    "runs_completed": exc.runs_completed,
-                    "runs_target": exc.target,
-                }
+                "finished": False,
+                "looped": True,
+                "message": (
+                    f"Not finished yet: another run is required. {exc} "
+                    "Start this item again from the beginning (for an endpoint: focus it and "
+                    "decide its checks again)."
+                ),
+                "runs_completed": exc.runs_completed,
+                "runs_target": exc.target,
             },
         )
 

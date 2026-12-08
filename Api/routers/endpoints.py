@@ -22,14 +22,16 @@ from ..schemas import (
     SetEndpointFeatureGroupRequest,
     UpdateEndpointRequest,
     EndpointActionResponse,
-    NoNotesDiffRequest,
+    FinishEndpointRequest,
+    AdjustChecksRequest,
     SetRunsRequest,
     EndpointRunsResponse,
 )
 from .._common import (
     _update_notes_hint,
-    _notes_gate,
-    _reject_misplaced_notes_diff,
+    _optional_notes_gate,
+    _auto_focus_endpoint,
+    _domain_error,
     _endpoint_loop_next,
     _guard_observation_overwrite,
 )
@@ -146,11 +148,10 @@ def unfocus_endpoint(
     body: UnfocusEndpointRequest = Body(default=UnfocusEndpointRequest()),
     service: ProjectService = Depends(require_loaded),
 ):
-    """Unfocus an endpoint after testing. When the project has
-    `notes_required=True`, the body must also carry `notes_old_string` +
-    `notes_new_string` — otherwise 409 `notes_required`."""
+    """Hand a focused endpoint back to 'todo' (stop working on it). A notes diff
+    (`notes_old_string` + `notes_new_string`) is welcome but never required."""
     p = service.current
-    with _notes_gate(p, body.notes_old_string, body.notes_new_string):
+    with _optional_notes_gate(p, body.notes_old_string, body.notes_new_string):
         try:
             endpoint = p.unfocus_endpoint(endpoint_id)
         except ValueError as e:
@@ -160,12 +161,27 @@ def unfocus_endpoint(
 
 
 @router.post("/endpoint/{endpoint_id}/checks-adjusted", response_model=EndpointActionResponse)
-def confirm_endpoint_checks_adjusted(endpoint_id: str, service: ProjectService = Depends(require_loaded)):
+def confirm_endpoint_checks_adjusted(
+    endpoint_id: str,
+    body: AdjustChecksRequest,
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Decide, for EVERY check assigned to this endpoint, whether you will test it
+    here (`run: true`) or it does not apply (`run: false` + `reason`). One call,
+    one decision per check; a missing check, a duplicate or a run=false without
+    a reason rejects the whole call and changes nothing. Checks that don't apply
+    become 'not applicable' with the reason as their observation. Only after
+    this can results be recorded. Claims a 'todo' endpoint for you if you hold
+    no other endpoint."""
     p = service.current
+    _auto_focus_endpoint(p, endpoint_id, agent)
     try:
-        endpoint = p.confirm_endpoint_checks_adjusted(endpoint_id)
+        endpoint = p.adjust_endpoint_checks(
+            endpoint_id, [d.model_dump() for d in body.decisions], agent=agent.tag()
+        )
     except ValueError as e:
-        raise HTTPException(status_code=409, detail=str(e))
+        raise _domain_error(e)
     service.save(p)
     return {**endpoint, "next": _endpoint_loop_next(p, service.workflow_for(p), endpoint_id)}
 
@@ -173,22 +189,43 @@ def confirm_endpoint_checks_adjusted(endpoint_id: str, service: ProjectService =
 @router.post("/endpoint/{endpoint_id}/finish", response_model=EndpointUpdateResponse)
 def finish_endpoint(
     endpoint_id: str,
-    body: NoNotesDiffRequest | None = Body(default=None),
+    body: FinishEndpointRequest | None = Body(default=None),
     service: ProjectService = Depends(require_loaded),
     agent: Agent = Depends(require_agent),
 ):
     """Mark a focused endpoint tested — the endpoint loop's closing verb,
     mirroring POST /workflow/.../finish and POST /check/{id}/finish. Same guards
-    as PUT {"status": "tested"}: observations recorded, checks adjusted, every
-    per-endpoint check non-pending — 409 otherwise. The `next` hint then points
-    at the next candidate (or phase advance). Takes no notes diff (the diffs
-    went on each check's PUT .../status) — sending one here is 400."""
-    _reject_misplaced_notes_diff(
-        body, diff_goes_on="each per-endpoint check's PUT /api/v1/check/{check_id}/status (passed|warning|vulnerable)"
-    )
+    as PUT {"status": "tested"}: observations recorded (may be sent in this
+    body), checks adjusted, every per-endpoint check non-pending — 409 otherwise.
+    A notes diff is accepted but not required. The `next` hint then points at
+    the next candidate (or phase advance). A multi-run endpoint with runs left
+    is not finished: the response says `finished: false, looped: true` and the
+    endpoint is back to todo for the next run."""
+    body = body or FinishEndpointRequest()
     p = service.current
+    if body.observations is not None:
+        existing = p.get_endpoint(endpoint_id)
+        _guard_observation_overwrite(
+            (existing or {}).get("observations", ""),
+            body.observations, body.base_observations,
+            field=f"endpoint {endpoint_id} observations",
+            read_path=f"/api/v1/endpoint/{endpoint_id}",
+        )
+    current = p.get_endpoint(endpoint_id)
+    obs_before = (current or {}).get("observations", "")
     try:
-        endpoint = p.set_endpoint_status(endpoint_id, "tested", agent=agent.tag())
+        with _optional_notes_gate(p, body.notes_old_string, body.notes_new_string):
+            if body.observations is not None:
+                p.update_endpoint(endpoint_id, agent=agent.tag(), observations=body.observations)
+            try:
+                endpoint = p.set_endpoint_status(endpoint_id, "tested", agent=agent.tag())
+            except RunAgainError:
+                raise
+            except BaseException:
+                # A failed finish changes nothing: put the observations back.
+                if current is not None:
+                    current["observations"] = obs_before
+                raise
     except RunAgainError:
         # Runs gate reset this endpoint for another testing run; persist the reset
         # and let the global handler format the 409.
@@ -211,39 +248,22 @@ def reopen_endpoint(
     service: ProjectService = Depends(require_loaded),
     agent: Agent = Depends(require_agent),
 ):
-    """Reopen a *tested* endpoint back to 'todo' so it re-enters the testing pool
-    (this clears the tested stamp). Reopen is the single edge out of 'tested' —
-    `tested → todo` — and nothing else. From 'todo' the normal transitions take
-    over, so you then focus it again (POST .../focus) or rescope it out
-    (PUT /endpoint/{id} with {"status": "out-of-scope"}).
-
-    It is NOT a generic 'set to todo': a focused endpoint goes back with
-    POST .../unfocus, and an out-of-scope endpoint is rescoped with
-    PUT /endpoint/{id} with {"status": "todo"}. Calling reopen on anything other
-    than a 'tested' endpoint returns 409."""
+    """Send an endpoint back to 'todo' from whatever state it is in, so it can be
+    worked (focused) again: a tested endpoint is reopened (its tested stamp is
+    cleared), a focused one is unfocused, an out-of-scope one is rescoped. A
+    'todo' endpoint is returned unchanged."""
     p = service.current
     endpoint = p.get_endpoint(endpoint_id)
     if endpoint is None:
         raise HTTPException(status_code=404, detail=f"unknown endpoint {endpoint_id}")
     status = endpoint.get("status", "todo")
-    if status != "tested":
-        hints = {
-            "todo": "it is already 'todo' — there is nothing to reopen.",
-            "focused": "it is 'focused' — use POST /api/v1/endpoint/{id}/unfocus to send it back to todo.",
-            "out-of-scope": "it is 'out-of-scope' — use PUT /api/v1/endpoint/{id} with {\"status\": \"todo\"} to rescope it.",
-        }
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"reopen only applies to a 'tested' endpoint; this one is '{status}'. "
-                + hints.get(status, "")
-            ).strip(),
-        )
     try:
-        endpoint = p.set_endpoint_status(endpoint_id, "todo", agent=agent.tag())
+        if status == "focused":
+            endpoint = p.unfocus_endpoint(endpoint_id)
+        elif status != "todo":
+            endpoint = p.set_endpoint_status(endpoint_id, "todo", agent=agent.tag())
     except ValueError as e:
-        status_code = 404 if str(e).startswith("unknown endpoint") else 409
-        raise HTTPException(status_code=status_code, detail=str(e))
+        raise _domain_error(e)
     service.save(p)
     return endpoint
 

@@ -537,9 +537,22 @@ class NotesEditFields(StrictRequest):
 class UpdateCheckStatusRequest(NotesEditFields):
     status: CheckStatus
     endpoint_id: str | None = None
+    observations: str | None = Field(
+        default=None,
+        description="Optional: record the observations in the same call as the status.",
+    )
+    base_observations: str | None = Field(default=None, description=BASE_OBSERVATIONS_DESC)
+    command_log: list["CommandLogEntry"] = Field(
+        default_factory=list,
+        description=(
+            "Per-endpoint checks only: every command you executed for THIS check on THIS endpoint. "
+            "Required for passed|warning|vulnerable. Each `ts` must fall after the previous check "
+            "on this endpoint was recorded (or after its checks were adjusted) — commands run for "
+            "another check do not count. Scripts go inline as `source` (no sha256 upload here)."
+        ),
+    )
 
-    # Reject unknown fields loudly (422) instead of silently dropping them — e.g.
-    # `observations`, which belongs on PUT /check/{id}/observations, not here.
+    # Reject unknown fields loudly (422) instead of silently dropping them.
     model_config = {"extra": "forbid"}
 
 
@@ -678,9 +691,17 @@ class CommandLogEntry(StrictRequest):
 
 class FinishStepRequest(NotesEditFields):
     """Body for POST /workflow/.../finish. Carry `command_log`: every command you
-    executed for this step (the operator reviews it in the UI). Add the notes diff
+    executed for this step (the operator reviews it in the UI). `status` and
+    `observations` may be sent here instead of a separate PUT. Add the notes diff
     fields only when `notes_required=True`."""
 
+    status: Literal["done", "skipped"] | None = Field(
+        default=None, description="Optional: set the step's status in this same call."
+    )
+    observations: str | None = Field(
+        default=None, description="Optional: record the step's observations in this same call."
+    )
+    base_observations: str | None = Field(default=None, description=BASE_OBSERVATIONS_DESC)
     command_log: list[CommandLogEntry] = Field(
         default_factory=list,
         description="Every command you executed for this step, in order. Empty only if the step ran no commands.",
@@ -688,14 +709,52 @@ class FinishStepRequest(NotesEditFields):
 
 
 class UnfocusEndpointRequest(NotesEditFields):
-    """Body for POST /endpoint/{id}/unfocus. Empty when `notes_required=False`."""
+    """Body for POST /endpoint/{id}/unfocus. A notes diff is optional here."""
 
 
-class NoNotesDiffRequest(NotesEditFields):
-    """Optional body for POST /check/{id}/finish and POST /endpoint/{id}/finish.
-    These calls take NO notes diff — send no body. The notes fields exist only so
-    a misplaced diff is refused with 400 (pointing at where it belongs) instead
-    of being silently dropped."""
+class FinishCheckRequest(NotesEditFields):
+    """Optional body for POST /check/{id}/finish. `status` and `observations` may
+    be sent here instead of separate PUTs. A notes diff is accepted too; it is
+    required (when notes_required=true) only if this call sets a
+    passed|warning|vulnerable status."""
+
+    status: Literal["failed", "passed", "warning", "vulnerable", "not applicable"] | None = Field(
+        default=None, description="Optional: record the result in this same call."
+    )
+    observations: str | None = Field(
+        default=None, description="Optional: record the observations in this same call."
+    )
+    base_observations: str | None = Field(default=None, description=BASE_OBSERVATIONS_DESC)
+
+
+class FinishEndpointRequest(NotesEditFields):
+    """Optional body for POST /endpoint/{id}/finish. `observations` may be sent
+    here instead of a separate PUT. A notes diff is accepted but never required."""
+
+    observations: str | None = Field(
+        default=None, description="Optional: record the endpoint's observations in this same call."
+    )
+    base_observations: str | None = Field(default=None, description=BASE_OBSERVATIONS_DESC)
+
+
+class CheckDecision(StrictRequest):
+    """Your decision for one check assigned to the endpoint."""
+
+    check_id: str
+    run: bool = Field(description="true = this check will be tested on this endpoint; false = it does not apply.")
+    reason: str | None = Field(
+        default=None,
+        description="Required when run=false: why this check does not apply to THIS endpoint (stored as its observation).",
+    )
+
+
+class AdjustChecksRequest(StrictRequest):
+    """Body for POST /endpoint/{id}/checks-adjusted: one decision for EVERY check
+    assigned to the endpoint. Think about each one: does it apply here?"""
+
+    decisions: list[CheckDecision] = Field(
+        description="Exactly one entry per assigned check (GET /api/v1/endpoint/{id} lists them in checklist_links)."
+    )
 
 
 class AddCredentialRequest(StrictRequest):
@@ -751,3 +810,7 @@ class DeleteResponse(BaseModel):
 
 class ErrorResponse(BaseModel):
     detail: str
+
+
+# UpdateCheckStatusRequest refers to CommandLogEntry, defined further down.
+UpdateCheckStatusRequest.model_rebuild()

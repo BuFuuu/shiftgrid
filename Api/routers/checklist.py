@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import random
 from contextlib import nullcontext
 
@@ -27,13 +28,15 @@ from ..schemas import (
     UpdateCheckObservationsRequest,
     UpdateCheckStatusRequest,
     FinishCheckResponse,
-    NoNotesDiffRequest,
+    FinishCheckRequest,
     SetRunsRequest,
     CheckRunsResponse,
 )
 from .._common import (
     _notes_gate,
-    _reject_misplaced_notes_diff,
+    _optional_notes_gate,
+    _auto_focus_check,
+    _domain_error,
     _endpoint_loop_next,
     _guard_observation_overwrite,
     _scope_item_results,
@@ -199,7 +202,10 @@ def put_check_observations(
     check_id: str,
     body: UpdateCheckObservationsRequest,
     service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
 ):
+    """Record observations on a check. A pending global check (or the endpoint
+    of a per-endpoint check) is claimed for you if you hold nothing else."""
     p = service.current
     # Read-before-overwrite: refuse to clobber an existing observation unless the
     # agent echoed back the text it last read (see _guard_observation_overwrite).
@@ -212,7 +218,8 @@ def put_check_observations(
         field=f"check {check_id} observations",
         read_path=read_path,
     )
-    r = p.set_check_observations(check_id, body.observations, endpoint_id=body.endpoint_id)
+    _auto_focus_check(p, check_id, body.endpoint_id, agent)
+    r = p.set_check_observations(check_id, body.observations, endpoint_id=body.endpoint_id, agent=agent.tag())
     service.save(p)
     return r
 
@@ -234,6 +241,18 @@ def put_check_runs(
     return CheckRunsResponse(check_id=check_id, runs=p.check_runs(check_id))
 
 
+def _guard_check_observations(p, check_id: str, endpoint_id: str | None, observations, base) -> None:
+    if observations is None:
+        return
+    read_path = f"/api/v1/check/{check_id}" + (f"?endpoint_id={endpoint_id}" if endpoint_id else "")
+    _guard_observation_overwrite(
+        p.current_check_observations(check_id, endpoint_id=endpoint_id),
+        observations, base,
+        field=f"check {check_id} observations",
+        read_path=read_path,
+    )
+
+
 @router.put("/check/{check_id}/status", response_model=CheckStatusUpdateResponse)
 def put_check_status(
     check_id: str,
@@ -241,30 +260,72 @@ def put_check_status(
     service: ProjectService = Depends(require_loaded),
     agent: Agent = Depends(require_agent),
 ):
-    """Set a check's status. Focus is mandatory: a global-scope check must
-    be claimed first by setting its status to `focused` (PUT this endpoint with
-    {"status": "focused"}) before any result status (passed|vulnerable|warning|
-    failed|not applicable) or observations can be recorded — otherwise 409
-    `check_not_focused`. Per-endpoint checks cannot take `focused` directly; they
-    are claimed via their endpoint's focus. When the project has
-    `notes_required=True` AND the target status reflects that testing actually
-    happened (passed|warning|vulnerable), the body must also carry
-    `notes_old_string` + `notes_new_string`. Statuses that imply no new knowledge
-    (skipped, failed, not applicable, pending, focused) are not gated on notes."""
+    """Set a check's status, optionally with its observations in the same call.
+    Focus is mandatory, but you rarely need to set it yourself: the first result
+    write claims a pending global check (or the endpoint of a per-endpoint
+    check) for you — refused only if you already hold another one. Per-endpoint
+    checks cannot take `focused` directly; they are claimed via their endpoint.
+    Per-endpoint results passed|warning|vulnerable must carry `command_log`:
+    the commands you ran for THIS check, after the previous check on this
+    endpoint was recorded. When the project has `notes_required=True` AND the
+    status is passed|warning|vulnerable, the body must also carry
+    `notes_old_string` + `notes_new_string`."""
     p = service.current
+    try:
+        p.get_check(check_id)
+    except ValueError as e:
+        raise _domain_error(e)
+    if body.command_log and not body.endpoint_id:
+        raise HTTPException(
+            status_code=400,
+            detail="command_log on this call is for per-endpoint checks; a global check's commands go in its observations and raw captures",
+        )
+    command_log = []
+    if body.endpoint_id and body.status in _CHECK_STATUS_REQUIRES_NOTES:
+        if not body.command_log:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "error": "command_log_required",
+                    "message": (
+                        f"a per-endpoint '{body.status}' result needs proof: send `command_log` with every "
+                        "command you ran for THIS check on THIS endpoint, each with the UTC time you ran it "
+                        "(`date -u +%Y-%m-%dT%H:%M:%S.%3NZ`)."
+                    ),
+                    "fix": {
+                        "example_body": {
+                            "status": body.status,
+                            "endpoint_id": body.endpoint_id,
+                            "observations": "what you tested and what you saw",
+                            "command_log": [{"ts": "2026-11-11T14:03:22.481Z", "title": "Probe login for SQL injection",
+                                             "command": "sqlmap -u 'https://host/login' --data 'u=a&p=b' --batch"}],
+                        }
+                    },
+                },
+            )
+    if body.command_log:
+        try:
+            command_log = p.validate_endpoint_check_log(
+                body.endpoint_id, [e.model_dump(exclude_none=True) for e in body.command_log]
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail={"error": "command_log_rejected", "message": str(e)})
+    _guard_check_observations(p, check_id, body.endpoint_id, body.observations, body.base_observations)
+    if body.status not in ("pending", "focused"):
+        _auto_focus_check(p, check_id, body.endpoint_id, agent)
     gated = body.status in _CHECK_STATUS_REQUIRES_NOTES
     with _notes_gate(p, body.notes_old_string, body.notes_new_string) if gated else nullcontext():
         try:
-            r = p.set_check_status(check_id, body.status, endpoint_id=body.endpoint_id, agent=agent.tag())
+            r = p.update_check(
+                check_id, status=body.status, observations=body.observations,
+                endpoint_id=body.endpoint_id, agent=agent.tag(),
+            )
         except ValueError as e:
             msg = str(e)
-            if msg.startswith("unknown check"):
-                status_code = 404
-            elif msg.startswith("bad status"):
-                status_code = 400
-            else:
-                status_code = 409
+            status_code = 400 if msg.startswith("bad status") else (404 if msg.startswith("unknown") else 409)
             raise HTTPException(status_code=status_code, detail=msg)
+    if command_log:
+        p.record_endpoint_check_log(check_id, body.endpoint_id, command_log, agent=agent.tag())
     service.save(p)
     next_action = None
     if body.endpoint_id:
@@ -277,42 +338,54 @@ def put_check_status(
 @router.post("/check/{check_id}/finish", response_model=FinishCheckResponse)
 def finish_check(
     check_id: str,
-    body: NoNotesDiffRequest | None = Body(default=None),
+    body: FinishCheckRequest | None = Body(default=None),
     service: ProjectService = Depends(require_loaded),
     agent: Agent = Depends(require_agent),
 ):
-    """Mark a global-scope check finished. Requires status != pending and a
-    non-empty observations field. Implicitly clears the `focused` flag. The
-    Work-on-Checklist phase advances only after every global-check is finished.
-    The response's `next` hint points at the next pending check (or advance).
-    Takes no notes diff: when notes_required=true the diff goes on the
-    PUT /check/{check_id}/status call that set the result — sending one here is 400."""
-    _reject_misplaced_notes_diff(
-        body, diff_goes_on=f"PUT /api/v1/check/{check_id}/status (passed|warning|vulnerable)"
-    )
+    """Mark a global-scope check finished. Needs a recorded result (not
+    pending/focused) and non-empty observations — both may be sent in this body
+    instead of separate PUTs (a pending check is claimed for you). A notes diff
+    is accepted here; when notes_required=true it is required only if this call
+    sets a passed|warning|vulnerable status. Clears the `focused` flag. The
+    response's `next` hint points at the next pending check (or advance). A
+    multi-run check that still has runs left is not finished: the response says
+    `finished: false, looped: true` and the check is back to pending for the next run."""
+    body = body or FinishCheckRequest()
     p = service.current
+    gated = body.status in _CHECK_STATUS_REQUIRES_NOTES
+    gate = _notes_gate if gated else _optional_notes_gate
     try:
-        r = p.finish_global_check(check_id, agent=agent.tag())
+        results = p._get_check(check_id).setdefault("results", {})
+    except ValueError as e:
+        raise _domain_error(e)
+    snapshot = copy.deepcopy(results.get("_global"))
+    try:
+        with gate(p, body.notes_old_string, body.notes_new_string):
+            if body.status is not None or body.observations is not None:
+                _guard_check_observations(p, check_id, None, body.observations, body.base_observations)
+                _auto_focus_check(p, check_id, None, agent)
+                p.update_check(check_id, status=body.status, observations=body.observations, agent=agent.tag())
+            r = p.finish_global_check(check_id, agent=agent.tag())
     except RunAgainError:
         # Runs gate reset this check for another run; persist the reset and bumped
-        # run counter, then let the global handler format the 409.
+        # run counter, then let the global handler format the response.
         service.save(p)
         raise
-    except ValueError as e:
-        msg = str(e)
-        if msg.startswith("unknown check"):
-            status_code = 404
-        elif msg.startswith("cannot finish check"):
-            status_code = 409
+    except BaseException as e:
+        # A failed finish changes nothing (the claim made by auto-focus included).
+        if snapshot is None:
+            results.pop("_global", None)
         else:
-            status_code = 409
-        raise HTTPException(status_code=status_code, detail=msg)
+            results["_global"] = snapshot
+        if isinstance(e, ValueError):
+            raise _domain_error(e)
+        raise
     service.save(p)
     wf = service.workflow_for(p)
     return {**r, "next": next_step_to_action(p.resolve_next_step(wf), p, wf)}
 
 
-@router.put(
+@router.post(
     "/check/{check_id}/raw-captures",
     response_model=RawCaptureMeta,
     status_code=201,
@@ -346,13 +419,15 @@ def put_check_raw_capture(
         None, description="Optional override for the stored filename; defaults to the uploaded file's name."
     ),
     service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
 ):
     """Attach raw 3rd-party output to a check. Upload the file as multipart/form-data —
-    the bytes are stored verbatim, no base64."""
+    the bytes are stored verbatim, no base64. (PUT on the same path still works.)"""
     fname, data, mime = _read_raw_capture_upload(
         file, agent_composed, this_really_is_raw_capture_and_not_an_ai_script
     )
     p = service.current
+    _auto_focus_check(p, check_id, endpoint_id, agent)
     entry = p.add_check_evidence(
         check_id,
         name or fname,
@@ -364,6 +439,13 @@ def put_check_raw_capture(
     )
     service.save(p)
     return entry
+
+
+# Older clients used PUT for this upload; keep it working (hidden from the docs).
+router.add_api_route(
+    "/check/{check_id}/raw-captures", put_check_raw_capture, methods=["PUT"],
+    response_model=RawCaptureMeta, status_code=201, include_in_schema=False,
+)
 
 
 @router.get("/check/{check_id}/raw-captures/{capture_id}")

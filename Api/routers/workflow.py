@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
@@ -46,6 +48,7 @@ from ..schemas import (
 )
 from .._common import (
     _step_id,
+    _auto_focus_step,
     _finish_gating,
     _update_notes_hint,
     _optional_notes_hint,
@@ -447,7 +450,9 @@ def finish_phase_step(
     agent: Agent = Depends(require_agent),
 ):
     """Confirm a step is done. Requires status in {done, skipped} AND non-empty
-    observations — otherwise 409 with `{detail: {error, missing, fix}}`. On success
+    observations — both may be sent in this body instead of a separate PUT (a
+    pending step is claimed automatically) — otherwise 409 with
+    `{detail: {error, missing, fix}}`. On success
     returns the next step's full detail in the same phase, or phase_complete=True
     with a hint to POST /workflow/advance.
 
@@ -457,6 +462,38 @@ def finish_phase_step(
     p = service.current
     wf = service.workflow_for(p)
     phase, step = _phase_step(wf, phase_id, step_id)
+
+    # Validate the command log up front so a bad entry rejects the whole call
+    # before anything (status, observations, notes diff, finished flag) is applied.
+    command_log = p.validate_command_log(
+        [e.model_dump(exclude_none=True) for e in body.command_log], phase_id, step_id
+    )
+
+    # Status and observations may ride along on finish instead of a separate PUT.
+    # A failed finish must change nothing, so snapshot the step and restore it.
+    key = p._step_key(phase_id, step_id)
+    snapshot = copy.deepcopy(p.workflow_steps.get(key))
+    try:
+        return _finish_step(p, wf, phase, step, phase_id, step_id, body, command_log, agent, service)
+    except BaseException:
+        if snapshot is None:
+            p.workflow_steps.pop(key, None)
+        else:
+            p.workflow_steps[key] = snapshot
+        raise
+
+
+def _finish_step(p, wf, phase, step, phase_id, step_id, body, command_log, agent, service):
+    if body.status is not None or body.observations is not None:
+        _update_step_entry(
+            p, wf, phase, step, step_id,
+            BulkStepUpdateRequest(
+                status=body.status, observations=body.observations,
+                base_observations=body.base_observations,
+            ),
+            agent,
+        )
+
     state = p.get_step_state(phase_id, step_id, workflow=wf)
     already_finished = bool(state.get("finished"))
     can_finish, missing = _finish_gating(state, p, phase_id, step_id)
@@ -472,18 +509,13 @@ def finish_phase_step(
                 "error": "step_not_finishable",
                 "missing": missing,
                 "fix": {
-                    "method": "PUT",
-                    "path": f"/api/v1/workflow/phases/{phase_id}/steps/{step_id}",
-                    "example_body": example_body,
+                    "method": "POST",
+                    "path": f"/api/v1/workflow/phases/{phase_id}/steps/{step_id}/finish",
+                    "example_body": {**example_body, "command_log": "[...as before...]"},
+                    "note": "status and observations can be sent on this finish call directly",
                 },
             },
         )
-
-    # Validate the command log up front so a bad entry rejects the whole call
-    # before anything (notes diff, finished flag) is applied.
-    command_log = p.validate_command_log(
-        [e.model_dump(exclude_none=True) for e in body.command_log], phase_id, step_id
-    )
 
     # Re-calling /finish on an already-finished step is idempotent and skips
     # the notes gate — the agent already paid that cost the first time. A
@@ -600,8 +632,11 @@ def _update_step_entry(project, workflow, phase: dict, step: dict, step_id: str,
         )
     # Focus is mandatory before any result write; the gate lives in the domain
     # (project.update_workflow_step / add_workflow_step_evidence) so it applies to
-    # the operator UI too, and surfaces as FocusRequiredError -> structured 409.
+    # the operator UI too. For agents, the first result write claims a pending
+    # step automatically (refused if the agent already holds another step).
     try:
+        if body.status in (None, "done", "skipped") and (body.status or body.observations is not None):
+            _auto_focus_step(project, workflow, phase["id"], step_id, agent)
         state = project.update_workflow_step(
             workflow,
             phase["id"],
@@ -720,6 +755,7 @@ def post_step_raw_capture(
         None, description="Optional override for the stored filename; defaults to the uploaded file's name."
     ),
     service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
 ):
     """Attach raw 3rd-party output (tool stdout, screenshot, log, HTTP response, target
     file) to a step. Self-written summaries belong in `observations`, not here. Upload the
@@ -731,6 +767,7 @@ def post_step_raw_capture(
     wf = service.workflow_for(p)
     _phase_step(wf, phase_id, step_id)
     try:
+        _auto_focus_step(p, wf, phase_id, step_id, agent)
         entry = p.add_workflow_step_evidence(
             phase_id,
             step_id,
@@ -764,6 +801,7 @@ def post_step_script(
     ),
     name: str | None = Form(None, description="Optional stored name; defaults to the uploaded file's name."),
     service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
 ):
     """Store a script you executed for this step (python, bash, ...). Returns its
     sha256 — reference it in the finish call's command_log entry as
@@ -774,6 +812,7 @@ def post_step_script(
     _phase_step(wf, phase_id, step_id)
     fname = (name or file.filename or "").strip() or "script"
     try:
+        _auto_focus_step(p, wf, phase_id, step_id, agent)
         ref = p.upload_step_script(phase_id, step_id, fname, file.file.read())
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from ._shared import *  # noqa: F401,F403
+
+# Clock tolerance when checking a per-endpoint check's command log against its
+# time window: the agent's machine and this server may disagree a little.
+CHECK_LOG_SKEW_SECONDS = 120
 
 
 class EndpointsMixin:
@@ -128,6 +134,7 @@ class EndpointsMixin:
                     f"one focused endpoint per agent."
                 )
         endpoint["status"] = "focused"
+        endpoint["focused_at"] = _now()
         endpoint.setdefault("checks_adjusted", False)
         if agent is not None:
             endpoint["focused_by"] = agent
@@ -150,7 +157,125 @@ class EndpointsMixin:
         if endpoint.get("status") != "focused":
             raise ValueError(f"endpoint {endpoint_id} must be focused before confirming its checks")
         endpoint["checks_adjusted"] = True
+        # The first check's command-log window opens once the checks are decided.
+        endpoint["check_window_start"] = _now()
         return endpoint
+
+    def adjust_endpoint_checks(self, endpoint_id: str, decisions: list[dict], agent: dict | None = None) -> dict:
+        """Decide, for EVERY check assigned to a focused endpoint, whether it will
+        be tested here (run=True) or does not apply (run=False + reason), then
+        confirm the adjustment. All-or-nothing: every decision is validated
+        before anything is written. A 'does not apply' decision marks the check
+        'not applicable' with the reason as its observation; a 'run' decision
+        reverts an earlier 'not applicable' back to pending."""
+        endpoint = self.get_endpoint(endpoint_id)
+        if endpoint is None:
+            raise ValueError(f"unknown endpoint {endpoint_id}")
+        if endpoint.get("status") != "focused":
+            raise ValueError(f"endpoint {endpoint_id} must be focused before adjusting its checks")
+        assigned = list(endpoint.get("checks", []))
+        titles = {c["id"]: c.get("title", c["id"]) for c in self.checklist}
+        by_id: dict[str, dict] = {}
+        for i, d in enumerate(decisions or []):
+            cid = str(d.get("check_id") or "").strip()
+            where = f"decisions[{i}]"
+            if not cid:
+                raise ValueError(f"{where}.check_id is empty")
+            if cid in by_id:
+                raise ValueError(f"{where}: check {cid} has more than one decision — give exactly one per check")
+            if cid not in assigned:
+                raise ValueError(
+                    f"{where}: check {cid} is not assigned to endpoint {endpoint_id} "
+                    f"(assigned: {', '.join(assigned) or 'none'})"
+                )
+            reason = " ".join(str(d.get("reason") or "").split())
+            if not d.get("run") and not reason:
+                raise ValueError(
+                    f"{where}: check {cid} ({titles.get(cid, cid)}) is run=false without a reason — "
+                    "say why it does not apply to THIS endpoint"
+                )
+            by_id[cid] = {"run": bool(d.get("run")), "reason": reason}
+        missing = [cid for cid in assigned if cid not in by_id]
+        if missing:
+            listed = ", ".join(f"{cid} ({titles.get(cid, cid)})" for cid in missing[:10])
+            more = f" + {len(missing) - 10} more" if len(missing) > 10 else ""
+            raise ValueError(
+                f"no decision for {len(missing)} assigned check(s): {listed}{more}. "
+                "Decide every assigned check: run=true, or run=false with a reason."
+            )
+        # Build every write first so a too-long observation fails before anything changes.
+        writes = []
+        for cid in assigned:
+            d = by_id[cid]
+            item = self._get_check(cid)
+            r = self._get_or_init_result(item, endpoint_id)
+            if not d["run"]:
+                existing = (r.get("observations") or "").strip()
+                note = f"Not applicable: {d['reason']}"
+                obs = note if not existing else (existing if note in existing else f"{existing}\n\n{note}")
+                _validate_observations(obs, field=f"check {cid} observations")
+                writes.append((cid, "not applicable", obs))
+            elif r.get("status") == "not applicable":
+                writes.append((cid, "pending", None))
+        for cid, status, obs in writes:
+            self.update_check(cid, status=status, observations=obs, endpoint_id=endpoint_id, agent=agent)
+        return self.confirm_endpoint_checks_adjusted(endpoint_id)
+
+    def validate_endpoint_check_log(self, endpoint_id: str, entries: list[dict]) -> list[dict]:
+        """Validate the command log sent with a per-endpoint check result. Same
+        entry rules as a workflow step's log, plus a time window: every command
+        must have run after the previous check on this endpoint was recorded
+        (or after the endpoint's checks were adjusted), so commands run for one
+        check can't be reused as proof for another. Writes nothing."""
+        endpoint = self.get_endpoint(endpoint_id)
+        if endpoint is None:
+            raise ValueError(f"unknown endpoint {endpoint_id}")
+        for i, e in enumerate(entries or []):
+            if (e.get("script") or {}).get("sha256"):
+                raise ValueError(
+                    f"command_log[{i}].script: per-endpoint checks take the script inline as `source`, "
+                    "not by sha256 (script uploads belong to workflow steps)"
+                )
+        log = self.validate_command_log(entries)
+        start = endpoint.get("check_window_start") or endpoint.get("focused_at")
+        now = _now()
+
+        def _iso(epoch: int) -> str:
+            return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+        for i, e in enumerate(log):
+            ts = datetime.fromisoformat(e["ts"].replace("Z", "+00:00")).timestamp()
+            if start and ts < start - CHECK_LOG_SKEW_SECONDS:
+                raise ValueError(
+                    f"command_log entry '{e['title']}' ran at {e['ts']}, before this check's window opened "
+                    f"({_iso(start)}: when the previous check on this endpoint was recorded, or its checks "
+                    "were adjusted). Commands run for another check don't count as proof for this one — "
+                    "run what this check needs now and log those commands."
+                )
+            if ts > now + CHECK_LOG_SKEW_SECONDS:
+                raise ValueError(
+                    f"command_log entry '{e['title']}' has ts {e['ts']}, which is in the future "
+                    f"(server time {_iso(now)}). Record the real UTC time when you run each command."
+                )
+        return log
+
+    def record_endpoint_check_log(
+        self, check_id: str, endpoint_id: str, entries: list[dict], agent: dict | None = None,
+    ) -> None:
+        """Append validated entries to a per-endpoint check result's command log
+        and open the next check's window. The log is history: it survives
+        re-runs, and each entry records the run it belongs to and who logged it."""
+        endpoint = self.get_endpoint(endpoint_id)
+        if endpoint is None:
+            raise ValueError(f"unknown endpoint {endpoint_id}")
+        item = self._get_check(check_id)
+        r = self._get_or_init_result(item, endpoint_id)
+        run = int(endpoint.get("runs_completed", 0) or 0) + 1
+        log = r.setdefault("command_log", [])
+        for e in entries:
+            log.append({**e, "run": run, "agent": agent})
+        log.sort(key=lambda x: x.get("ts") or "")
+        endpoint["check_window_start"] = _now()
 
     def _endpoint_check_progress(self, endpoint: dict) -> list[dict]:
         links = self.checklist_links_for_endpoint(endpoint["id"])

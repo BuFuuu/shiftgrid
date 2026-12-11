@@ -3,6 +3,13 @@
 An open-source **prompt engine** for agentic pentesting with human oversight. You point your agent (or agents) at shiftGrid's API and from there it knows the scope, follows the prompts and works through the checklists. 
 Test observations, notes.md and a findings list help keep track of all actions and provide transparency and traceability. At any point, you can switch agents or continue testing yourself. The shiftGrid is the extended context window. *(This text is typed by actual fingers)*
 
+<p align="center">
+  <a href="media/shiftgrid-film.mp4">
+    <img src="media/film-poster.jpg" width="800" alt="Watch the shiftGRID film (40 s)">
+  </a>
+  <br><sub>▶ Watch the 40-second film</sub>
+</p>
+
 Ideas behind this project:
 - like humans, agents need structure to get stuff done
 - prompt engine = simple workflow.json (easy to modify)
@@ -24,14 +31,9 @@ The tool is independent of the workflows, checklists, agents, and models you use
 
 [![X](https://img.shields.io/badge/X-@_shiftgrid-black?logo=x)](https://x.com/_shiftgrid)
 
-# GIF
-<p align="center">
-  <a href="demo.gif">
-    <img src="demo.gif" width="800">
-  </a>
-</p>
+# Technical details
 
-[ShiftGrid Demo on X](https://x.com/_shiftgrid/status/2083610857854931267)
+A screen recording of a real run, from the agent's terminal to the web UI: [technical-details.gif](media/technical-details.gif) · [ShiftGrid demo on X](https://x.com/_shiftgrid/status/2083610857854931267)
 
 # Installation
 

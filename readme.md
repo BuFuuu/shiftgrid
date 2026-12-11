@@ -5,9 +5,8 @@ Test observations, notes.md and a findings list help keep track of all actions a
 
 <p align="center">
   <a href="media/shiftgrid-film.mp4">
-    <img src="media/film-poster.jpg" width="800" alt="Watch the shiftGRID film (40 s)">
+    <img src="media/shiftgrid-film-preview.webp" width="800" alt="shiftGRID film: Shift the blue dot tests a website">
   </a>
-  <br><sub>▶ Watch the 40-second film</sub>
 </p>
 
 Ideas behind this project:
@@ -31,10 +30,6 @@ The tool is independent of the workflows, checklists, agents, and models you use
 
 [![X](https://img.shields.io/badge/X-@_shiftgrid-black?logo=x)](https://x.com/_shiftgrid)
 
-# Technical details
-
-A screen recording of a real run, from the agent's terminal to the web UI: [technical-details.gif](media/technical-details.gif) · [ShiftGrid demo on X](https://x.com/_shiftgrid/status/2083610857854931267)
-
 # Installation
 
 ShiftGrid is a plain Python app: no database, no external services, just a few Python dependencies.
@@ -55,3 +50,7 @@ Projects are stored in `~/shiftgrid-projects` (set `PROJECTS_DIR` to change it).
 This is a local application bound to 127.0.0.1. One port is used for the API (agent access) and one port for the web UI (human operator access). Separation of agent and human operator privileges is enforced through the port. Human operator authentication is provided by the operating system. Do not expose these ports to the wider network.
 
 Admin agents: by default agents cannot create or switch projects or set scope, that stays with the human operator in the web UI. Starting ShiftGrid with `ALLOW_ADMIN_AGENTS=true` lets agents do this over the API (`/api/v1/projects`). That breaks the operator/agent separation above, so only enable it when you trust the agent with scope. The startup banner shows a red warning while it is on.
+
+# Technical details
+
+A screen recording of a real run, from the agent's terminal to the web UI: [technical-details.gif](media/technical-details.gif) · [ShiftGrid demo on X](https://x.com/_shiftgrid/status/2083610857854931267)

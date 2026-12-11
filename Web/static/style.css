@@ -2401,7 +2401,9 @@ mark.list-search-mark {
 /* Non-matching items hide via a class so the status filters' own `hidden`
    toggling stays independent; groups hide once no item in them is visible. */
 .list-search-miss { display: none !important; }
-.list-searching [data-ls-group]:not(.list-search-group-hit):not(:has([data-ls-item]:not([hidden]):not(.list-search-miss))) {
+.list-searching [data-ls-group]:not(.list-search-group-hit):not(:has([data-ls-item]:not([hidden]):not(.list-search-miss))),
+/* ...and so do the checklist's Global / Endpoint section panels around them. */
+.list-searching .checklist-panel:not(:has([data-ls-item]:not([hidden]):not(.list-search-miss))) {
   display: none !important;
 }
 

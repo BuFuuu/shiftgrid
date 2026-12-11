@@ -37,7 +37,7 @@ def factory_kwargs() -> dict:
 
 
 def startup_banner(edition: str = "") -> None:
-    """Print which edition/mode is starting, so it's obvious in `docker compose up`.
+    """Print which edition/mode is starting, so it's obvious in the console.
     Admin mode gets a red warning — agents can then create/switch projects and set
     scope over the API."""
     bar = "=" * 62

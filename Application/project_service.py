@@ -36,7 +36,6 @@ class ProjectService:
         workflows: dict[str, Workflow],
         checklists: dict[str, Checklist],
         repository,
-        host_prefix: str | None = None,
         lock_scope_on_create: bool = False,
         notes_template: str = "",
     ):
@@ -53,29 +52,10 @@ class ProjectService:
         self.builtin_checklist_ids = frozenset(checklists)
         self._repo = repository
         self._project: Project | None = None
-        self._host_prefix = host_prefix.rstrip("/\\") if host_prefix else None
-        # Host paths may mix separators (e.g. a Windows USERPROFILE with
-        # backslashes joined to a forward-slash literal). Pick one style for
-        # display: backslash when the host looks like Windows, else forward.
-        self._host_sep = "\\" if (self._host_prefix and "\\" in self._host_prefix) else "/"
-        self._container_prefix = str(self.default_base)
 
     def _translate(self, path: str | Path) -> Path:
-        s = str(path)
-        if self._host_prefix:
-            # Compare on a separator-normalised copy. _host_prefix can carry mixed
-            # separators (e.g. a Windows USERPROFILE with backslashes joined to the
-            # literal "/shiftgrid-projects" in docker-compose -> "C:\Users\me/..."),
-            # while the paths handed back to us have been flattened to a single
-            # separator by _display_path. Matching raw would miss, leaving a Windows
-            # path that Linux's Path.resolve() treats as relative and prefixes with
-            # the container CWD (/app/C:\...). Normalise both to "/" so they line up.
-            norm_s = s.replace("\\", "/")
-            norm_prefix = self._host_prefix.replace("\\", "/")
-            if norm_s == norm_prefix or norm_s.startswith(norm_prefix + "/"):
-                remainder = norm_s[len(norm_prefix):].lstrip("/")
-                return (Path(self._container_prefix) / remainder) if remainder else Path(self._container_prefix)
-        return Path(s)
+        """A user-entered project path as a Path (paths are used as given)."""
+        return Path(str(path))
 
     @property
     def current(self) -> Project:
@@ -108,12 +88,8 @@ class ProjectService:
         return self.default_base / RECENT_FILE
 
     def _display_path(self, folder: Path) -> str:
-        """Return folder path translated back to the host-side prefix for display."""
-        s = str(folder)
-        if self._host_prefix and s.startswith(self._container_prefix):
-            display = self._host_prefix + s[len(self._container_prefix):]
-            return display.replace("/", self._host_sep).replace("\\", self._host_sep)
-        return s
+        """The folder path as shown to the operator."""
+        return str(folder)
 
     def recent_projects(self) -> list[dict]:
         path = self._recent_path()

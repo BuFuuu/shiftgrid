@@ -35,27 +35,18 @@ The tool is independent of the workflows, checklists, agents, and models you use
 
 # Installation
 
-1. git clone https://github.com/BuFuuu/shiftgrid
-2. docker compose up --build
-3. create a project at localhost:8000
-4. point your agent(s) (claude, pi, ..) to it: "Do the work on the shiftGrid at http://localhost:8001/api/v1/help"
-
-
-**Installation (without Docker)**
-
-ShiftGrid is a plain Python app — no database, no external services, just the few dependencies listed in requirements.txt. So you can skip Docker entirely: make a venv, install the requirements, and run it.
+ShiftGrid is a plain Python app: no database, no external services, just the few dependencies in requirements.txt.
 
 1. git clone https://github.com/BuFuuu/shiftgrid
 2. cd shiftgrid; python -m venv .venv
 3. activate the venv. Windows: `.venv\Scripts\activate` / macOS/Linux: `source .venv/bin/activate`
 4. pip install -r requirements.txt
-5. start it. Windows: `$env:HOST="127.0.0.1"; python app.py` / macOS/Linux: `HOST=127.0.0.1 python app.py`
-
-**Without Docker you lose the container isolation**, so you MUST start it with `HOST=127.0.0.1`. There is no login or authentication — if you bind it to anything else, the whole network can open it and read your pentest details.
-
+5. python app.py
+6. create a project at localhost:8000
+7. point your agent(s) (claude, pi, ..) to it: "Do the work on the shiftGrid at http://localhost:8001/api/v1/help"
 
 # Security model
-This is a local application started via Docker and bound to 127.0.0.1. One port is used for the API (agent access) and one port for the web UI (human operator access). There is no login or authentication mechanism. Separation of agent and human operator privileges is enforced through the port. Human operator authentication is provided by the operating system. Do not expose these ports to the wider network.
+This is a local application bound to 127.0.0.1. One port is used for the API (agent access) and one port for the web UI (human operator access). There is no login or authentication mechanism. Separation of agent and human operator privileges is enforced through the port. Human operator authentication is provided by the operating system. Do not expose these ports to the wider network.
 
 Prompt Injection: When testing applications that contain prompt injection payloads, the first line of defense is a secure agent running in an isolated environment. If the agent is compromised, assume it has access to all data collected during the pentest. In that case, the pentest environment and its data must be considered compromised as well.
 

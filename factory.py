@@ -191,24 +191,16 @@ def create_app(
         raise RuntimeError(f"workflow references missing checklist(s): {missing}")
 
     default_base = Path(os.environ.get("PROJECTS_DIR") or (Path.home() / projects_dirname))
-    host_prefix = os.environ.get("HOST_PROJECTS_DIR")
     repository = JsonProjectRepository()
     service = project_service_cls(
         default_base,
         workflows,
         checklists,
         repository=repository,
-        host_prefix=host_prefix,
         lock_scope_on_create=lock_scope_on_create,
         notes_template=notes_template,
     )
-    # Display path: host-side folder under Docker (HOST_PROJECTS_DIR, flattened to
-    # one separator style like every other displayed path), else the resolved
-    # local path.
-    if host_prefix:
-        default_projects_dir = service._display_path(Path(service._container_prefix))
-    else:
-        default_projects_dir = str(default_base.expanduser().resolve())
+    default_projects_dir = str(default_base.expanduser().resolve())
 
     # Single-project mode: open an existing project at startup so the app comes
     # up already loaded (no project -> landing page handles creation).
@@ -254,7 +246,9 @@ def run(app: FastAPI) -> None:
     import asyncio
     import uvicorn
 
-    host = os.environ.get("HOST", "0.0.0.0")
+    # Local only by default: there is no authentication, so listening on more
+    # than this machine must be a deliberate choice (HOST=0.0.0.0).
+    host = os.environ.get("HOST", "127.0.0.1")
     web_port = int(os.environ.get("PORT", 8000))
     api_port = _api_port()
     log_config = _quiet_log_config()
@@ -281,19 +275,11 @@ def run(app: FastAPI) -> None:
 
 
 def _bind_address_note(host: str) -> str | None:
-    """Explain uvicorn's listen address. Inside Docker, 0.0.0.0 is the container's
-    own interfaces — what the host exposes is decided by the compose `ports:`
-    mapping. Outside Docker, 0.0.0.0 really is every interface of this machine."""
+    """Warn loudly when listening on every interface: there is no authentication."""
     if host not in ("0.0.0.0", "::"):
         return None
-    if Path("/.dockerenv").exists():
-        return (
-            f"NOTE: {host} above is the listen address inside the container, not on your host.\n"
-            "      Which host interfaces are exposed is set by the `ports:` mapping in\n"
-            "      docker-compose.yml (127.0.0.1 only, as shipped)."
-        )
     red, reset = "\033[1;31m", "\033[0m"
     return (
         f"{red}WARNING: listening on ALL network interfaces of this machine ({host}).{reset}\n"
-        f"{red}         There is no authentication: start with HOST=127.0.0.1 unless you mean it.{reset}"
+        f"{red}         There is no authentication: leave HOST unset (127.0.0.1) unless you mean it.{reset}"
     )

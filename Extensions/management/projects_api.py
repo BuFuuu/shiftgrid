@@ -30,8 +30,8 @@ _TRUTHY = {"1", "true", "yes", "on"}
 
 def admin_agents_enabled() -> bool:
     """True when the deployment opted into agent-driven project management by
-    starting ShiftGrid with ALLOW_ADMIN_AGENTS=true (docker `-e ALLOW_ADMIN_AGENTS=true`
-    or the same in the environment before `python app.py`). Default is off."""
+    starting ShiftGrid with ALLOW_ADMIN_AGENTS=true (set in the environment
+    before `python app.py`). Default is off."""
     return os.environ.get("ALLOW_ADMIN_AGENTS", "").strip().lower() in _TRUTHY
 
 

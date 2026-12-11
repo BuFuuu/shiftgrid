@@ -1,5 +1,14 @@
 # <img src="Web/static/logo-ot.png" alt="ShiftGrid" height="44" align="texttop"> &nbsp;shiftGRID
 
+<p align="center">
+  <a href="https://github.com/BuFuuu/shiftgrid/releases/latest"><img src="https://img.shields.io/github/v/release/BuFuuu/shiftgrid?label=release&color=2ea44f" alt="Latest release"></a>
+  <a href="https://github.com/BuFuuu/shiftgrid/blob/main/LICENSE"><img src="https://img.shields.io/github/license/BuFuuu/shiftgrid?color=blue" alt="License: MIT"></a>
+  <a href="https://github.com/BuFuuu/shiftgrid/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"></a>
+  <a href="https://github.com/BuFuuu/shiftgrid/tree/main/Workflows"><img src="https://img.shields.io/github/directory-file-count/BuFuuu/shiftgrid/Workflows?type=file&label=workflows&color=8a5cf6" alt="Workflows"></a>
+  <a href="https://github.com/BuFuuu/shiftgrid/tree/main/Checklists"><img src="https://img.shields.io/github/directory-file-count/BuFuuu/shiftgrid/Checklists?type=file&label=checklists&color=e8a317" alt="Checklists"></a>
+  <a href="https://x.com/_shiftgrid"><img src="https://img.shields.io/badge/X-@_shiftgrid-black?logo=x" alt="X: @_shiftgrid"></a>
+</p>
+
 An open-source **prompt engine** for agentic pentesting with human oversight. You point your agent (or agents) at shiftGrid's API and from there it knows the scope, follows the prompts and works through the checklists. 
 Test observations, notes.md and a findings list help keep track of all actions and provide transparency and traceability. At any point, you can switch agents or continue testing yourself. The shiftGrid is the extended context window. *(This text is typed by actual fingers)*
 
@@ -27,8 +36,6 @@ All in all it comes down to:
 - context window (short-term mem) -> notes page (project-wide mem) -> observations (detailed, long-term mem)
 
 The tool is independent of the workflows, checklists, agents, and models you use. As a result, a simple workflow using a low-cost model can produce dramatically different output from a more detailed workflow using premium models running concurrently.
-
-[![X](https://img.shields.io/badge/X-@_shiftgrid-black?logo=x)](https://x.com/_shiftgrid)
 
 # Installation
 

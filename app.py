@@ -7,6 +7,11 @@ from Extensions import management
 app = create_app(**management.factory_kwargs())
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Entry point for `python app.py` and the installed `shiftgrid` command."""
     management.startup_banner()
     run(app)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shiftgrid"
+version = "0.1.0"
+description = "An open-source prompt engine for agentic pentesting with human oversight."
+readme = "readme.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Bufu" }]
+requires-python = ">=3.10"
+keywords = ["pentesting", "penetration-testing", "ai-agents", "llm", "security", "checklists"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Web Environment",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
+dependencies = [
+    "Flask~=3.0.3",
+    "fastapi~=0.115.6",
+    "python-multipart~=0.0.20",
+    "uvicorn~=0.32.1",
+    "a2wsgi~=1.10.7",
+    "tzdata~=2024.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/BuFuuu/shiftgrid"
+Blog = "https://blog.shiftgrid.net/"
+
+[project.scripts]
+shiftgrid = "app:main"
+
+[tool.setuptools]
+py-modules = ["app", "factory"]
+packages = [
+    "Api", "Api.routers",
+    "Application",
+    "Domain", "Domain.project",
+    "Extensions", "Extensions.management",
+    "Infrastructure",
+    "Web", "Web.views",
+    # Data folders that factory.py loads from next to itself.
+    "Workflows", "Checklists",
+]
+
+[tool.setuptools.package-data]
+"Api" = ["help.md"]
+"Extensions.management" = ["notes-template.md", "templates/*.html"]
+"Web" = ["templates/*.html", "static/*", "static/fonts/*"]
+"Workflows" = ["*.json"]
+"Checklists" = ["*.json"]

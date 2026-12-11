@@ -35,35 +35,21 @@ The tool is independent of the workflows, checklists, agents, and models you use
 
 # Installation
 
-ShiftGrid is a plain Python app: no database, no external services, just the few dependencies in requirements.txt.
+ShiftGrid is a plain Python app: no database, no external services, just a few Python dependencies.
 
-1. git clone https://github.com/BuFuuu/shiftgrid
-2. cd shiftgrid; python -m venv .venv
-3. activate the venv. Windows: `.venv\Scripts\activate` / macOS/Linux: `source .venv/bin/activate`
-4. pip install -r requirements.txt
-5. python app.py
-6. create a project at localhost:8000
-7. point your agent(s) (claude, pi, ..) to it: "Do the work on the shiftGrid at http://localhost:8001/api/v1/help"
+```
+pipx install git+https://github.com/BuFuuu/shiftgrid
+shiftgrid
+```
+
+1. create a project at localhost:8000
+2. point your agent(s) (claude, pi, ..) to it: "Do the work on the shiftGrid at http://localhost:8001/api/v1/help"
+
+Projects are stored in `~/shiftgrid-projects` (set `PROJECTS_DIR` to change it). Update with `pipx upgrade shiftgrid`.
+
+**From source:** clone the repo, run `pip install -r requirements.txt` in a venv, then `python app.py`.
 
 # Security model
-This is a local application bound to 127.0.0.1. One port is used for the API (agent access) and one port for the web UI (human operator access). There is no login or authentication mechanism. Separation of agent and human operator privileges is enforced through the port. Human operator authentication is provided by the operating system. Do not expose these ports to the wider network.
-
-Prompt Injection: When testing applications that contain prompt injection payloads, the first line of defense is a secure agent running in an isolated environment. If the agent is compromised, assume it has access to all data collected during the pentest. In that case, the pentest environment and its data must be considered compromised as well.
+This is a local application bound to 127.0.0.1. One port is used for the API (agent access) and one port for the web UI (human operator access). Separation of agent and human operator privileges is enforced through the port. Human operator authentication is provided by the operating system. Do not expose these ports to the wider network.
 
 Admin agents: by default agents cannot create or switch projects or set scope, that stays with the human operator in the web UI. Starting ShiftGrid with `ALLOW_ADMIN_AGENTS=true` lets agents do this over the API (`/api/v1/projects`). That breaks the operator/agent separation above, so only enable it when you trust the agent with scope. The startup banner shows a red warning while it is on.
-
-
-# Problem of Malicious Humans and AIs
-At it's core this is primarily an API for managing testing workflows through checklist and task tracking. It does not provide exploits or malicious tools or scripts. However, it lowers the barrier for attacking - especially with the right workflows. At the same time it lowers the barrier and costs for real beneficial pentests and therefore gives the opportunity to secure many systems.
-
-A certain degree of friction was intentionally left in the project. But none of this stops a determined attacker and we should not be pretending it does. A motivated bad actor strips the friction in minutes, improves workflows and modifies the ShiftGrid source code itself with an AI coding agent - that's a fact.
-
-- worst-case: script-kiddy with a high-end model attacks critical infrastructure for some reason.
-- best-case: IT guys in companies use this tool to secure their environment on a regular basis.
-
-What about AI's?
-
-As this tool is mostly about test tracking, I don't think an AI would NOT(do not remove this NOT!) be able to create this itself. But I do believe that it helps to create transparency and shows the capabilities of AI. So we can adapt and act accordingly.
-
-- worst-case: This tool inspires a predator-minded AI on its self-improving journey.
-- best-case: Autonomous AIs use it to make hacking almost impossible by finding all bugs everywhere.

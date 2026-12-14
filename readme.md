@@ -39,24 +39,24 @@ The tool is independent of the workflows, checklists, agents, and models you use
 
 # Installation
 
-ShiftGrid is a plain Python app: no database, no external services, just a few Python dependencies.
+ShiftGRID is a plain Python app: no database, no external services, just a few Python dependencies.
 
 ```
 pipx install git+https://github.com/BuFuuu/shiftgrid
-shiftgrid
 ```
 
+After start:
 1. create a project at localhost:8000
-2. point your agent(s) (claude, pi, ..) to it: "Do the work on the shiftGrid at http://localhost:8001/api/v1/help"
+2. point your agent(s) (claude, pi, ..) to it: "Do the work on the shiftGRID at http://localhost:8001/api/v1/help"
 
-Projects are stored in `~/shiftgrid-projects` (set `PROJECTS_DIR` to change it). Update with `pipx upgrade shiftgrid`.
+Projects are stored in `~/shiftgrid-projects`.
 
 **From source:** clone the repo, run `pip install -r requirements.txt` in a venv, then `python app.py`.
 
 # Security model
 This is a local application bound to 127.0.0.1. One port is used for the API (agent access) and one port for the web UI (human operator access). Separation of agent and human operator privileges is enforced through the port. Human operator authentication is provided by the operating system. Do not expose these ports to the wider network.
 
-Admin agents: by default agents cannot create or switch projects or set scope, that stays with the human operator in the web UI. Starting ShiftGrid with `ALLOW_ADMIN_AGENTS=true` lets agents do this over the API (`/api/v1/projects`). That breaks the operator/agent separation above, so only enable it when you trust the agent with scope. The startup banner shows a red warning while it is on.
+**Admin agents:** by default agents cannot create or switch projects or set scope, that stays with the human operator in the web UI. Starting ShiftGrid with `ALLOW_ADMIN_AGENTS=true` lets agents do this over the API (`/api/v1/projects`). That breaks the operator/agent separation above, so only enable it when you trust the agent with scope. The startup banner shows a red warning while it is on.
 
 # Technical details
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 
 
 CheckStatus = Literal["pending", "focused", "failed", "passed", "warning", "vulnerable", "not applicable"]
@@ -151,7 +151,10 @@ class ScriptUploadResponse(BaseModel):
 class ChecklistItemResult(BaseModel):
     status: CheckStatus = "pending"
     observations: str = ""
-    raw_captures: list[RawCaptureMeta] = Field(default_factory=list)
+    # Stored under `evidence` in the result dict; surfaced to agents as `raw_captures`.
+    raw_captures: list[RawCaptureMeta] = Field(
+        default_factory=list, validation_alias=AliasChoices("raw_captures", "evidence")
+    )
     ts: int | None = None
     focused_by: AgentTag | None = None
     done_by: AgentTag | None = None
@@ -217,7 +220,10 @@ class Finding(BaseModel):
     severity: str = "info"
     description: str = ""
     recommendation: str = ""
-    raw_captures: list[RawCaptureMeta] = Field(default_factory=list)
+    # Stored under `evidence` on the finding; surfaced to agents as `raw_captures`.
+    raw_captures: list[RawCaptureMeta] = Field(
+        default_factory=list, validation_alias=AliasChoices("raw_captures", "evidence")
+    )
     created_at: int
     updated_at: int
 

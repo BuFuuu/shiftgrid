@@ -4,6 +4,8 @@ ShiftGrid is a workflow/checklist-driven pentest project runner. A human
 operator owns scope via the Web UI; a pentester AI drives the test through the
 API.
 
+**It's a platform:** use the pieces in any order (the workflow order works best).
+
 **Identify yourself first.** ShiftGrid is worked concurrently, so every request
 must carry `X-Agent-Id` and `X-Agent-Alias` headers (calls without them are
 rejected). `GET /api/v1/agent-id` mints an id. Do that before anything else.
@@ -31,10 +33,11 @@ phase never needs one; `PATCH /api/v1/notes` separately if you have context to
 record.)
 
 **Raw captures are file uploads** (`multipart/form-data`) — send the file bytes
-as the `file` field, never base64 or JSON. Attach them to steps, checks, and
-findings whenever a tool returns meaningful output or you have evidence like
-files or screenshots. Don't skip this — it's part of the loop. But never attach
-anything you wrote, narrated, or summarized.
+as the `file` field (never base64 or JSON) with a `source_type` of `tool_output`,
+`screenshot`, `log`, `raw_response`, `config`, `file_content` or `other`. Attach
+them to steps, checks, and findings whenever a tool returns meaningful output or
+you have evidence like files or screenshots. Don't skip this — it's part of the
+loop. But never attach anything you wrote, narrated, or summarized.
 
 **Runs** repeat a phase, check, or endpoint for deeper investigation.
 
@@ -59,19 +62,20 @@ nothing to choose). Per step:
    captured responses. Important, not for anything you wrote.
 5. `PUT .../steps/{step_id}` — set `status` to **done** (or **skipped**). That's
    the commit: it completes the step and `/workflow/now` moves to the next one —
-   there is no separate finish call. Send `command_log` with it: every command
-   you ran, verbatim with UTC timestamps (the operator audits it). Scripts you
-   wrote go in as an uploaded file referenced by its hash, not pasted inline
-   (see docs).
+   there is no separate finish call. Send `command_log` with it — a list of
+   `{"ts", "title", "command"}` objects, one per command you ran: `ts` (UTC
+   ISO-8601 with milliseconds), `title` (the ~10-word *why*), `command` (the exact
+   line). The operator audits it. Scripts you wrote go in as an uploaded file
+   referenced by its hash, not pasted inline (see docs).
 6. When `phase_complete=true`: `POST /api/v1/workflow/advance`. (A multi-run
    phase resets its steps to pending and loops instead — the `next` hint shows
    `(run N/M)`.)
 
 # Checklist
 
-Global-scope checks for the project. During the "Work on Checklist" phase,
-advance only after every global check has been worked and settled. Loop per
-check:
+Global-scope checks for the project — workable any time, though the "Work on
+Checklist" phase is built around them and completes once every global check has
+been worked and settled. Loop per check:
 
 1. `GET /api/v1/checklist/next` (or
    `GET /api/v1/checklist/filter?status=pending&scope=global`) — take the next
@@ -88,11 +92,16 @@ check:
    - **failed** — could not run
    - **not applicable** — doesn't apply (observations still required)
 
+   A global check's evidence goes in `observations` + raw captures — no
+   `command_log` (that's only for per-endpoint check results, below).
+
 # Endpoints
 
-Concrete targets, tested one by one. During the "Work on Endpoints"
-(`endpoint_testing`) phase, advance only after every endpoint is `tested` or
-`out-of-scope`. Each endpoint walks a guarded state machine:
+Concrete targets, tested one by one — workable any time, though the "Work on
+Endpoints" (`endpoint_testing`) phase is built around them and completes once
+every endpoint is `tested` or `out-of-scope`. An endpoint's `name` is a bare URL
+or host (no spaces) — record the HTTP method in its observations. Each endpoint
+walks a guarded state machine:
 
 `out-of-scope ⇄ todo ⇄ focused → (decide checks → execute the testing) → tested`
 
@@ -112,9 +121,15 @@ decided, every per-endpoint check non-pending, and endpoint observations.
    `not applicable`).
 3. For each check you run: test it, then `PUT /api/v1/check/{check_id}/status`
    with `endpoint_id`, `observations` and `command_log` (same result statuses as
-   the checklist). `passed`/`warning`/`vulnerable` require `command_log`.
+   the checklist). `passed`/`warning`/`vulnerable` require `command_log`, and each
+   command's `ts` must fall inside this check's window (after you adjusted the
+   endpoint's checks) — so run the check live here rather than reusing timestamps
+   from recon.
 4. `POST /api/v1/endpoint/{endpoint_id}/finish` with observations — marks it
-   `tested`. (`unfocus` hands it back without finishing.)
+   `tested`. If you already seeded the endpoint's observations, `finish` (like any
+   observation overwrite) asks you to resend with `base_observations` set to the
+   current text — the refusal returns that text. (`unfocus` hands it back without
+   finishing.)
 
 # Notes
 

@@ -474,6 +474,20 @@ def next_step_to_action(next_step, project, workflow) -> NextAction:
             example_body={"phase_id": next_step.phase_id, "skip_optional": False},
         )
     if next_step.kind == "advance_phase":
+        # Don't point agents at /advance when only the operator may advance this
+        # phase (the same gate the advance route enforces): it would 403 them.
+        current = workflow.phase(project.current_phase)
+        operator_only = (not project.agent_advance_allowed) or bool(
+            current is not None and current.get("human_advance")
+        )
+        if operator_only:
+            return NextAction(
+                action="wait_for_operator", method="GET", path="/api/v1/workflow/now",
+                why=(
+                    "all work in this phase is complete, but only the human operator can "
+                    "advance it — stop here and wait for them to move to the next phase"
+                ),
+            )
         return NextAction(
             action="advance_phase", method="POST", path="/api/v1/workflow/advance",
             why="all work in this phase is complete (advancing never requires a notes diff)",

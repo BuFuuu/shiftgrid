@@ -26,7 +26,7 @@ def _optional_notes_hint() -> NextAction:
             "content. Header inside <immutable>…</immutable> is read-only. "
             "Keep notes brief — short-term memory only, not a transcript."
         ),
-        example_body={"old_string": "## Findings\n", "new_string": "## Findings\n- SQLi at /login (finding: ab12cd34)\n"},
+        example_body={"old_string": "# Weaknesses\n", "new_string": "# Weaknesses\n- SQLi at /login (finding: ab12cd34)\n"},
     )
 
 
@@ -45,14 +45,14 @@ def _update_notes_hint(project) -> NextAction:
                 "those actions if you need to record free-form context. Read GET /api/v1/notes "
                 "first so your old_string matches verbatim. <immutable>…</immutable> is read-only."
             ),
-            example_body={"old_string": "## Findings\n", "new_string": "## Findings\n- SQLi at /login (finding: ab12cd34)\n"},
+            example_body={"old_string": "# Weaknesses\n", "new_string": "# Weaknesses\n- SQLi at /login (finding: ab12cd34)\n"},
         )
     return _optional_notes_hint()
 
 
 _NOTES_REQUIRED_EXAMPLE = {
-    "notes_old_string": "## Findings\n",
-    "notes_new_string": "## Findings\n- ... what you learned this step ...\n",
+    "notes_old_string": "# Weaknesses\n",
+    "notes_new_string": "# Weaknesses\n- ... what you learned this step ...\n",
 }
 
 
@@ -265,8 +265,8 @@ def _enforce_notes_update(project, notes_old_string, notes_new_string) -> None:
                 ),
                 "fix": {
                     "example_body": {
-                        "notes_old_string": "## Findings\n",
-                        "notes_new_string": "## Findings\n- ... what you just learned ...\n",
+                        "notes_old_string": "# Weaknesses\n",
+                        "notes_new_string": "# Weaknesses\n- ... what you just learned ...\n",
                     },
                 },
             },

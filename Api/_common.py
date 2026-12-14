@@ -319,7 +319,6 @@ RESOURCES: dict[str, Any] = {
         "phase": "/api/v1/workflow/phases/{phase_id}",
         "phase_steps": "/api/v1/workflow/phases/{phase_id}/steps",
         "step": "/api/v1/workflow/phases/{phase_id}/steps/{step_id}",
-        "finish_step": "/api/v1/workflow/phases/{phase_id}/steps/{step_id}/finish",
         "step_raw_captures": "/api/v1/workflow/phases/{phase_id}/steps/{step_id}/raw-captures",
         "advance": "/api/v1/workflow/advance",
         "endpoint_testing_focused": "/api/v1/workflow/endpoint-testing/focused",
@@ -337,7 +336,6 @@ RESOURCES: dict[str, Any] = {
         "status": "/api/v1/check/{check_id}/status",
         "observations": "/api/v1/check/{check_id}/observations",
         "raw_captures": "/api/v1/check/{check_id}/raw-captures",
-        "finish": "/api/v1/check/{check_id}/finish",
     },
     "endpoints": "/api/v1/endpoints",
     "endpoint": {
@@ -369,13 +367,14 @@ def _step_id(step: dict) -> str | None:
 
 
 def _finish_gating(state: dict, project=None, phase_id: str | None = None, step_id: str | None = None) -> tuple[bool, list[str]]:
-    """Return (can_finish, missing). A step can be finished when its status is
-    done|skipped and its observations field is non-empty. Step-specific blockers
-    (e.g. endpoint_testing wrap-up steps requiring all endpoints settled) are
-    appended when project + phase_id + step_id are provided."""
+    """Return (can_complete, missing). A step can be completed — set done|skipped,
+    which commits it (there is no separate finish) — once it is focused and its
+    observations field is non-empty. Step-specific blockers (e.g. endpoint_testing
+    wrap-up steps requiring all endpoints settled) are appended when
+    project + phase_id + step_id are provided."""
     missing: list[str] = []
-    if state.get("status", "pending") not in ("done", "skipped"):
-        missing.append("status")
+    if state.get("status", "pending") == "pending":
+        missing.append("focus")
     if not (state.get("observations") or "").strip():
         missing.append("observations")
     if project is not None and phase_id and step_id:
@@ -394,58 +393,54 @@ def _next_action_for_step(project, workflow, phase: dict, step: dict, state: dic
     sid = _step_id(step)
     # Focus is mandatory before any result write: a pending step must be claimed
     # (PUT status='focused') before its observations/status can be recorded.
+    path = f"/api/v1/workflow/phases/{phase['id']}/steps/{sid}"
     if state.get("status", "pending") == "pending":
         return NextAction(
             action="focus_step",
             method="PUT",
-            path=f"/api/v1/workflow/phases/{phase['id']}/steps/{sid}",
+            path=path,
             why=(
                 "claim this step before working on it: set its status to 'focused' first. "
                 "While working, note every command you run (UTC timestamp, short why, exact command line) "
-                "— you send them as `command_log` on finish"
+                "— you send them as `command_log` on the done|skipped call that completes the step"
             ),
             example_body={"status": "focused"},
         )
-    can_finish, missing = _finish_gating(state, project, phase["id"], sid)
-    if can_finish:
-        return NextAction(
-            action="finish_step",
-            method="POST",
-            path=f"/api/v1/workflow/phases/{phase['id']}/steps/{sid}/finish",
-            why=(
-                "status is done|skipped and observations are set; send `command_log` — every command you "
-                "executed for this step, verbatim, with its UTC timestamp and a ~10-word why; for a script you "
-                "wrote, upload it (POST .../scripts, curl -F file=@probe.py) and add "
-                "`script` {sha256, key_lines: [{line, why, values?}]} — line numbers via grep -n"
-                + ("; project requires inline notes diff (notes_old_string + notes_new_string)" if project.notes_required else "")
-            ),
-            example_body={
-                "command_log": [dict(_COMMAND_LOG_EXAMPLE)],
-                **(_NOTES_REQUIRED_EXAMPLE if project.notes_required else {}),
-            },
-        )
-    if "observations" in missing and "status" in missing:
-        return NextAction(
-            action="set_observations_and_status",
-            method="PUT",
-            path=f"/api/v1/workflow/phases/{phase['id']}/steps/{sid}",
-            why="observations are empty and status is not done|skipped",
-            example_body={"status": "done", "observations": "what you did and what you found"},
-        )
+    can_complete, missing = _finish_gating(state, project, phase["id"], sid)
     if "observations" in missing:
         return NextAction(
             action="set_observations",
             method="PUT",
-            path=f"/api/v1/workflow/phases/{phase['id']}/steps/{sid}",
-            why="observations field is empty",
+            path=path,
+            why="record what you did and what you found — observations are empty",
             example_body={"observations": "what you did and what you found"},
         )
+    blockers = [m for m in missing if m not in ("focus", "observations")]
+    if blockers:
+        return NextAction(
+            action="blocked",
+            method="PUT",
+            path=path,
+            why="; ".join(blockers),
+        )
+    # Focused with observations: set done|skipped to complete the step. This is the
+    # commit — there is no separate finish — so send the command_log with it.
     return NextAction(
-        action="set_status",
+        action="complete_step",
         method="PUT",
-        path=f"/api/v1/workflow/phases/{phase['id']}/steps/{sid}",
-        why="status is not yet done|skipped",
-        example_body={"status": "done"},
+        path=path,
+        why=(
+            "observations are set — set status to 'done' (or 'skipped') to complete the step. "
+            "Send `command_log`: every command you executed for this step, verbatim, with its UTC "
+            "timestamp and a ~10-word why; for a script you wrote, upload it (POST .../scripts, "
+            "curl -F file=@probe.py) and add `script` {sha256, key_lines: [{line, why, values?}]}"
+            + ("; project requires inline notes diff (notes_old_string + notes_new_string)" if project.notes_required else "")
+        ),
+        example_body={
+            "status": "done",
+            "command_log": [dict(_COMMAND_LOG_EXAMPLE)],
+            **(_NOTES_REQUIRED_EXAMPLE if project.notes_required else {}),
+        },
     )
 
 
@@ -462,7 +457,7 @@ def next_step_to_action(next_step, project, workflow) -> NextAction:
     if next_step.kind == "work_checklist":
         return NextAction(
             action="work_next_check", method="GET", path="/api/v1/checklist/next",
-            why=f"{next_step.remaining} global-scope check(s) remain; focus one, set status + observations, then finish it",
+            why=f"{next_step.remaining} global-scope check(s) remain; focus one, then record its result status + observations (which settles it)",
         )
     if next_step.kind == "test_endpoints":
         return NextAction(

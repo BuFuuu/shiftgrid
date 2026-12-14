@@ -618,11 +618,20 @@ _REALLY_RAW_CAPTURE_DESC = (
 # _REALLY_RAW_CAPTURE_DESC above and are reused as Form() field descriptions.
 
 
-class BulkStepUpdateRequest(StrictRequest):
+class BulkStepUpdateRequest(NotesEditFields):
     status: StepStatus | None = None
     observations: str | None = None
     base_observations: str | None = Field(default=None, description=BASE_OBSERVATIONS_DESC)
     endpoint_id: str | None = None
+    command_log: list["CommandLogEntry"] = Field(
+        default_factory=list,
+        description=(
+            "Every command you executed for this step, in order, sent when you set the step "
+            "done|skipped (which completes it). Each entry: UTC ts, a short why (title), and the "
+            "exact command line. Empty only if the step ran no commands. When notes_required=true, "
+            "also send notes_old_string + notes_new_string on that same done|skipped call."
+        ),
+    )
 
 
 class AdvancePhaseRequest(StrictRequest):

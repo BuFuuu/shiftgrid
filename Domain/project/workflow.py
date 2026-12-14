@@ -857,24 +857,6 @@ class WorkflowMixin:
         log.sort(key=lambda x: x.get("ts") or "")
         return len(entries)
 
-    def mark_step_finished(self, phase_id: str, step_id: str, agent: dict | None = None) -> dict:
-        """Flip the `finished` flag on a workflow step. POST /workflow/.../finish
-        is the only call (besides the Web UI Finish button) that does this — PUT
-        only changes status/observations and does NOT advance past the step."""
-        blockers = self.step_finish_blockers(phase_id, step_id)
-        if blockers:
-            raise ValueError("; ".join(blockers))
-        key = self._step_key(phase_id, step_id)
-        state = self.workflow_steps.setdefault(
-            key, {"status": "pending", "observations": "", "ts": None}
-        )
-        state["finished"] = True
-        state.pop("focused_by", None)
-        if agent is not None:
-            state["done_by"] = agent
-        state["ts"] = _now()
-        return dict(state)
-
     def get_step_state(self, phase_id: str, step_id: str, workflow: Workflow | None = None) -> dict:
         """Project state for one workflow step. If `workflow` is given, the source
         JSON's `description`/`examples` are used as defaults when the project state
@@ -1026,19 +1008,38 @@ class WorkflowMixin:
                 )
                 if held is not None:
                     raise WorkflowOrderError(
-                        f"you already have step {held} focused; finish it "
-                        f"(POST .../finish) or release it (PUT the step {{\"status\": \"pending\"}}) "
+                        f"you already have step {held} focused; complete it "
+                        f"(set its status done/skipped) or release it (PUT the step {{\"status\": \"pending\"}}) "
                         f"before focusing another — one focused step per agent."
                     )
                 state["focused_by"] = agent
-            # If the agent backs out of a terminal status, the step is no
-            # longer finished — they must call POST /finish again to advance —
-            # and the stale attribution tags are cleared.
-            if status not in ("done", "skipped") and state.get("finished"):
-                state["finished"] = False
-            if status == "pending":
+            # Setting a terminal status (done|skipped) IS the commit: there is no
+            # separate finish call. It requires observations to be present (either
+            # sent in this call or already stored) and any step-specific blockers to
+            # be clear; it then stamps the step finished and records who completed it.
+            if status in ("done", "skipped"):
+                eff_obs = observations if observations is not None else state.get("observations", "")
+                if not (eff_obs or "").strip():
+                    raise ValueError(
+                        f"cannot set step {step_id} to '{status}' without observations: "
+                        f"record what you did and what you found first (PUT the step with "
+                        f"observations), then set it {status}."
+                    )
+                blockers = self.step_finish_blockers(phase_id, step_id)
+                if blockers:
+                    raise ValueError("; ".join(blockers))
+                state["finished"] = True
                 state.pop("focused_by", None)
-                state.pop("done_by", None)
+                if agent is not None:
+                    state["done_by"] = agent
+            else:
+                # Backing out of a terminal status reopens the step and clears the
+                # stale attribution tags.
+                if state.get("finished"):
+                    state["finished"] = False
+                if status == "pending":
+                    state.pop("focused_by", None)
+                    state.pop("done_by", None)
         if observations is not None:
             state["observations"] = observations
         state["ts"] = _now()

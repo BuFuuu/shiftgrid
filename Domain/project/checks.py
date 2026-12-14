@@ -89,9 +89,9 @@ class ChecksMixin:
                 )
                 if held is not None:
                     raise ValueError(
-                        f"you already have check {held['id']} focused; finish it "
-                        f"(POST /api/v1/check/{held['id']}/finish) or release it "
-                        f"(PUT /api/v1/check/{held['id']}/status {{\"status\": \"pending\"}}) "
+                        f"you already have check {held['id']} focused; record its result "
+                        f"(PUT /api/v1/check/{held['id']}/status with a result status + observations) "
+                        f"or release it (PUT /api/v1/check/{held['id']}/status {{\"status\": \"pending\"}}) "
                         f"before focusing another — one focused check per agent."
                     )
 
@@ -101,44 +101,66 @@ class ChecksMixin:
             # Effective observations after this call — either the value passed in
             # the same request, or what's already stored.
             new_obs = observations if observations is not None else r.get("observations", "")
-            if status == "not applicable":
-                if not (new_obs or "").strip():
+            # A result status (passed/vulnerable/warning/failed/not applicable) IS
+            # the commit for a global check — there is no separate finish — so it
+            # always requires observations, the same invariant the old finish held.
+            if status in CHECK_RESULT_STATUSES and not (new_obs or "").strip():
+                if status == "not applicable":
                     raise ValueError(
                         f"cannot mark check {check_id} 'not applicable' without observations: "
                         f"set observations (PUT /api/v1/check/{check_id}/observations) explaining "
                         f"why this check does not apply, then set status."
                     )
-            elif self.observations_required and status not in ("pending", "focused"):
-                if not (new_obs or "").strip():
-                    raise ValueError(
-                        f"cannot set check {check_id} status to '{status}' without observations: "
-                        f"this project requires an observation before changing a check's status "
-                        f"(set observations via PUT /api/v1/check/{check_id}/observations, then set status)."
-                    )
-            r["status"] = status
+                raise ValueError(
+                    f"cannot set check {check_id} status to '{status}' without observations: "
+                    f"record what you tested and what you saw (PUT /api/v1/check/{check_id}/observations), "
+                    f"then set the result status."
+                )
             if scope == "global":
                 if status == "focused":
+                    r["status"] = status
                     if agent is not None:
                         r["focused_by"] = agent
-                    # Re-focusing a settled check reopens it: it must be finished
-                    # again before phase advance.
+                    # Re-focusing a settled check reopens it.
                     r["finished"] = False
                 elif status == "pending":
-                    # Release: drop the claim and any stale attribution, and
-                    # reopen if it had been finished.
+                    r["status"] = status
+                    # Release: drop the claim and any stale attribution, and reopen.
                     r.pop("focused_by", None)
                     r.pop("done_by", None)
                     r["finished"] = False
-                # 'not applicable' is the one terminal status with no further work
-                # conceivable, and it already mandates observations (above), so it
-                # satisfies the finish invariant on its own. Auto-settle it so it
-                # drops out of the 'what's next' count and the advance gate without
-                # a separate /finish.
-                elif status == "not applicable":
+                else:
+                    # A result status settles the global check. 'not applicable'
+                    # settles immediately; every other result honours the check's
+                    # run count — looping it back to pending (observations kept)
+                    # until the final run, then settling.
+                    if observations is not None:
+                        r["observations"] = observations
+                    if status != "not applicable":
+                        target = _normalize_runs(item.get("runs"))
+                        completed = int(r.get("runs_completed", 0) or 0)
+                        if _runs_should_loop(target, completed):
+                            r["status"] = "pending"
+                            r["finished"] = False
+                            r["runs_completed"] = completed + 1
+                            r.pop("focused_by", None)
+                            r.pop("done_by", None)
+                            r["ts"] = _now()
+                            raise RunAgainError(
+                                _runs_message("check", f"Check '{item.get('title', check_id)}'", completed + 2, target),
+                                runs_completed=completed + 1, target=target,
+                            )
+                        # Final run settling (no loop): count it so the run meter
+                        # reads target/target rather than lagging one behind.
+                        if target != 1:
+                            r["runs_completed"] = completed + 1
+                    r["status"] = status
                     r["finished"] = True
-                # Backing a global-check out of a terminal status reopens it.
-                elif r.get("finished"):
-                    r["finished"] = False
+                    r.pop("focused_by", None)
+                    if agent is not None:
+                        r["done_by"] = agent
+            else:
+                r["status"] = status
         if observations is not None:
             r["observations"] = observations
         r["ts"] = _now()
@@ -306,56 +328,6 @@ class ChecksMixin:
             if r.get("status") == "focused":
                 out.append(item)
         return out
-
-    def finish_global_check(self, check_id: str, agent: dict | None = None) -> dict:
-        """Mark a global-scope check finished. Requires a recorded result status
-        (not pending and not the 'focused' working state) and a non-empty
-        observations field. Clears the live focus attribution."""
-        item = self._get_check(check_id)
-        if item.get("scope") != "global":
-            raise ValueError(
-                f"check {check_id} is not a global-scope check; finish only applies to global-scope checks"
-            )
-        r = self._get_or_init_result(item, None)
-        missing = []
-        if r.get("status", "pending") in ("pending", "focused"):
-            missing.append("status (record a result; not pending/focused)")
-        if not (r.get("observations") or "").strip():
-            missing.append("observations")
-        if missing:
-            raise ValueError(
-                f"cannot finish check {check_id}: missing {', '.join(missing)}. "
-                f"Set status (PUT /api/v1/check/{check_id}/status) and observations "
-                f"(PUT /api/v1/check/{check_id}/observations) first."
-            )
-        already_finished = bool(r.get("finished"))
-        # Runs gate: when the check is configured to run again, reset it to pending
-        # (keeping observations) and nudge for another run instead of finishing.
-        # Skipped when re-finishing an already-finished check.
-        if not already_finished:
-            target = _normalize_runs(item.get("runs"))
-            completed = int(r.get("runs_completed", 0) or 0)
-            if _runs_should_loop(target, completed):
-                r["status"] = "pending"
-                r["finished"] = False
-                r["runs_completed"] = completed + 1
-                r.pop("focused_by", None)
-                r.pop("done_by", None)
-                r["ts"] = _now()
-                raise RunAgainError(
-                    _runs_message("check", f"Check '{item.get('title', check_id)}'", completed + 2, target),
-                    runs_completed=completed + 1, target=target,
-                )
-            # Final run settling (no loop): count this run too, so a multi-run
-            # check's run meter reads target/target rather than lagging one behind.
-            if target != 1:
-                r["runs_completed"] = completed + 1
-        r["finished"] = True
-        r.pop("focused_by", None)
-        if agent is not None:
-            r["done_by"] = agent
-        r["ts"] = _now()
-        return r
 
     def reset_check(self, check_id: str) -> dict:
         """Purge a global-scope check back to a fresh 'pending' so it can be

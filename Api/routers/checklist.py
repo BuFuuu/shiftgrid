@@ -314,75 +314,35 @@ def put_check_status(
     if body.status not in ("pending", "focused"):
         _auto_focus_check(p, check_id, body.endpoint_id, agent)
     gated = body.status in _CHECK_STATUS_REQUIRES_NOTES
-    with _notes_gate(p, body.notes_old_string, body.notes_new_string) if gated else nullcontext():
-        try:
-            r = p.update_check(
-                check_id, status=body.status, observations=body.observations,
-                endpoint_id=body.endpoint_id, agent=agent.tag(),
-            )
-        except ValueError as e:
-            msg = str(e)
-            status_code = 400 if msg.startswith("bad status") else (404 if msg.startswith("unknown") else 409)
-            raise HTTPException(status_code=status_code, detail=msg)
+    # A result status settles a global check (there is no separate finish); for a
+    # multi-run check that still has runs left, update_check resets it and raises
+    # RunAgainError — persist that reset (and the inline notes diff) before the
+    # global handler turns it into the 'looped' response.
+    try:
+        with _notes_gate(p, body.notes_old_string, body.notes_new_string) if gated else nullcontext():
+            try:
+                r = p.update_check(
+                    check_id, status=body.status, observations=body.observations,
+                    endpoint_id=body.endpoint_id, agent=agent.tag(),
+                )
+            except ValueError as e:
+                msg = str(e)
+                status_code = 400 if msg.startswith("bad status") else (404 if msg.startswith("unknown") else 409)
+                raise HTTPException(status_code=status_code, detail=msg)
+    except RunAgainError:
+        service.save(p)
+        raise
     if command_log:
         p.record_endpoint_check_log(check_id, body.endpoint_id, command_log, agent=agent.tag())
     service.save(p)
-    next_action = None
-    if body.endpoint_id:
-        # Per-endpoint check: hand back the endpoint loop's next move. Global
-        # (global-scope) checks get their hint from POST .../finish instead.
-        next_action = _endpoint_loop_next(p, service.workflow_for(p), body.endpoint_id)
-    return CheckStatusUpdateResponse(**r, update_notes=_update_notes_hint(p), next=next_action)
-
-
-@router.post("/check/{check_id}/finish", response_model=FinishCheckResponse)
-def finish_check(
-    check_id: str,
-    body: FinishCheckRequest | None = Body(default=None),
-    service: ProjectService = Depends(require_loaded),
-    agent: Agent = Depends(require_agent),
-):
-    """Mark a global-scope check finished. Needs a recorded result (not
-    pending/focused) and non-empty observations — both may be sent in this body
-    instead of separate PUTs (a pending check is claimed for you). A notes diff
-    is accepted here; when notes_required=true it is required only if this call
-    sets a passed|warning|vulnerable status. Clears the `focused` flag. The
-    response's `next` hint points at the next pending check (or advance). A
-    multi-run check that still has runs left is not finished: the response says
-    `finished: false, looped: true` and the check is back to pending for the next run."""
-    body = body or FinishCheckRequest()
-    p = service.current
-    gated = body.status in _CHECK_STATUS_REQUIRES_NOTES
-    gate = _notes_gate if gated else _optional_notes_gate
-    try:
-        results = p._get_check(check_id).setdefault("results", {})
-    except ValueError as e:
-        raise _domain_error(e)
-    snapshot = copy.deepcopy(results.get("_global"))
-    try:
-        with gate(p, body.notes_old_string, body.notes_new_string):
-            if body.status is not None or body.observations is not None:
-                _guard_check_observations(p, check_id, None, body.observations, body.base_observations)
-                _auto_focus_check(p, check_id, None, agent)
-                p.update_check(check_id, status=body.status, observations=body.observations, agent=agent.tag())
-            r = p.finish_global_check(check_id, agent=agent.tag())
-    except RunAgainError:
-        # Runs gate reset this check for another run; persist the reset and bumped
-        # run counter, then let the global handler format the response.
-        service.save(p)
-        raise
-    except BaseException as e:
-        # A failed finish changes nothing (the claim made by auto-focus included).
-        if snapshot is None:
-            results.pop("_global", None)
-        else:
-            results["_global"] = snapshot
-        if isinstance(e, ValueError):
-            raise _domain_error(e)
-        raise
-    service.save(p)
     wf = service.workflow_for(p)
-    return {**r, "next": next_step_to_action(p.resolve_next_step(wf), p, wf)}
+    if body.endpoint_id:
+        # Per-endpoint check: hand back the endpoint loop's next move.
+        next_action = _endpoint_loop_next(p, wf, body.endpoint_id)
+    else:
+        # Global check: recording a result settles it, so point at the next task.
+        next_action = next_step_to_action(p.resolve_next_step(wf), p, wf)
+    return CheckStatusUpdateResponse(**r, update_notes=_update_notes_hint(p), next=next_action)
 
 
 @router.post(

@@ -53,6 +53,7 @@ from .._common import (
     _update_notes_hint,
     _optional_notes_hint,
     _notes_gate,
+    _optional_notes_gate,
     _guard_observation_overwrite,
     _read_raw_capture_upload,
     next_step_to_action,
@@ -441,113 +442,6 @@ def workflow_now(service: ProjectService = Depends(require_loaded)):
     )
 
 
-@router.post("/workflow/phases/{phase_id}/steps/{step_id}/finish", response_model=FinishStepResponse)
-def finish_phase_step(
-    phase_id: str,
-    step_id: str,
-    body: FinishStepRequest = Body(default=FinishStepRequest()),
-    service: ProjectService = Depends(require_loaded),
-    agent: Agent = Depends(require_agent),
-):
-    """Confirm a step is done. Requires status in {done, skipped} AND non-empty
-    observations — both may be sent in this body instead of a separate PUT (a
-    pending step is claimed automatically) — otherwise 409 with
-    `{detail: {error, missing, fix}}`. On success
-    returns the next step's full detail in the same phase, or phase_complete=True
-    with a hint to POST /workflow/advance.
-
-    When the project has `notes_required=True`, the body must also carry
-    `notes_old_string` + `notes_new_string` (Edit-tool semantics, same as
-    PATCH /api/v1/notes) — otherwise 409 `notes_required`."""
-    p = service.current
-    wf = service.workflow_for(p)
-    phase, step = _phase_step(wf, phase_id, step_id)
-
-    # Validate the command log up front so a bad entry rejects the whole call
-    # before anything (status, observations, notes diff, finished flag) is applied.
-    command_log = p.validate_command_log(
-        [e.model_dump(exclude_none=True) for e in body.command_log], phase_id, step_id
-    )
-
-    # Status and observations may ride along on finish instead of a separate PUT.
-    # A failed finish must change nothing, so snapshot the step and restore it.
-    key = p._step_key(phase_id, step_id)
-    snapshot = copy.deepcopy(p.workflow_steps.get(key))
-    try:
-        return _finish_step(p, wf, phase, step, phase_id, step_id, body, command_log, agent, service)
-    except BaseException:
-        if snapshot is None:
-            p.workflow_steps.pop(key, None)
-        else:
-            p.workflow_steps[key] = snapshot
-        raise
-
-
-def _finish_step(p, wf, phase, step, phase_id, step_id, body, command_log, agent, service):
-    if body.status is not None or body.observations is not None:
-        _update_step_entry(
-            p, wf, phase, step, step_id,
-            BulkStepUpdateRequest(
-                status=body.status, observations=body.observations,
-                base_observations=body.base_observations,
-            ),
-            agent,
-        )
-
-    state = p.get_step_state(phase_id, step_id, workflow=wf)
-    already_finished = bool(state.get("finished"))
-    can_finish, missing = _finish_gating(state, p, phase_id, step_id)
-    if not can_finish and not already_finished:
-        example_body = {}
-        if "status" in missing:
-            example_body["status"] = "done"
-        if "observations" in missing:
-            example_body["observations"] = "what you did and what you found"
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "error": "step_not_finishable",
-                "missing": missing,
-                "fix": {
-                    "method": "POST",
-                    "path": f"/api/v1/workflow/phases/{phase_id}/steps/{step_id}/finish",
-                    "example_body": {**example_body, "command_log": "[...as before...]"},
-                    "note": "status and observations can be sent on this finish call directly",
-                },
-            },
-        )
-
-    # Re-calling /finish on an already-finished step is idempotent and skips
-    # the notes gate — the agent already paid that cost the first time. A
-    # command_log sent on a re-call is still appended (a forgotten log).
-    if not already_finished:
-        with _notes_gate(p, body.notes_old_string, body.notes_new_string):
-            p.mark_step_finished(phase_id, step_id, agent=agent.tag())
-    if not already_finished or command_log:
-        p.append_step_command_log(phase_id, step_id, command_log, agent=agent.tag())
-        service.save(p)
-
-    finished = StepRef(**_step_ref(p, phase, step, workflow=wf))
-
-    nxt = _next_step_in_phase(p, wf, phase, step_id)
-    if nxt is None:
-        return FinishStepResponse(
-            finished=finished,
-            next_step=None,
-            phase_complete=True,
-            next=next_step_to_action(p.resolve_next_step(wf), p, wf),
-            update_notes=_update_notes_hint(p),
-        )
-
-    next_step_def, next_state = nxt
-    next_entry = StepEntry(**_step_entry(p, phase, next_step_def, workflow=wf))
-    return FinishStepResponse(
-        finished=finished,
-        next_step=next_entry,
-        phase_complete=False,
-        next=next_step_to_action(p.resolve_next_step(wf), p, wf),
-        update_notes=_update_notes_hint(p),
-    )
 
 
 @router.get("/workflow/steps", response_model=WorkflowStepsResponse)
@@ -598,9 +492,9 @@ def _phase_step(workflow, phase_id: str, step_id: str) -> tuple[dict, dict]:
 
 def _next_step_in_phase(project, workflow, phase: dict, after_step_id: str) -> tuple[dict, dict] | None:
     """Return the (step_def, state) tuple for the next non-finished step in the
-    same phase after `after_step_id`. None when phase is complete. A step is
-    "finished" only after POST /workflow/.../finish — PUT status=done|skipped
-    is not enough."""
+    same phase after `after_step_id`. None when phase is complete. A step becomes
+    "finished" when it is PUT to status=done|skipped (with observations) — that
+    terminal status is the commit; there is no separate finish call."""
     seen = False
     for step in phase.get("steps", []):
         sid = _step_id(step)
@@ -630,25 +524,46 @@ def _update_step_entry(project, workflow, phase: dict, step: dict, step_id: str,
             field=f"step {phase['id']}/{step_id} observations",
             read_path=f"/api/v1/workflow/phases/{phase['id']}/steps/{step_id}",
         )
+    # Commands ride on the done|skipped call that completes the step. Validate the
+    # log up front so a bad entry rejects the whole call before anything is applied.
+    command_log = []
+    if getattr(body, "command_log", None):
+        try:
+            command_log = project.validate_command_log(
+                [e.model_dump(exclude_none=True) for e in body.command_log], phase["id"], step_id
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail={"error": "command_log_rejected", "message": str(e)})
+
+    # Completing a step (done|skipped) is a notes-gated action when the project
+    # requires notes; other writes accept an optional diff. The gate rolls the
+    # notes edit back if the step update fails.
+    terminal = body.status in ("done", "skipped")
+    gate = _notes_gate if (terminal and project.notes_required) else _optional_notes_gate
+
     # Focus is mandatory before any result write; the gate lives in the domain
     # (project.update_workflow_step / add_workflow_step_evidence) so it applies to
     # the operator UI too. For agents, the first result write claims a pending
     # step automatically (refused if the agent already holds another step).
     try:
-        if body.status in (None, "done", "skipped") and (body.status or body.observations is not None):
-            _auto_focus_step(project, workflow, phase["id"], step_id, agent)
-        state = project.update_workflow_step(
-            workflow,
-            phase["id"],
-            step_id,
-            status=body.status,
-            observations=body.observations,
-            agent=agent.tag(),
-        )
+        with gate(project, getattr(body, "notes_old_string", None), getattr(body, "notes_new_string", None)):
+            if body.status in (None, "done", "skipped") and (body.status or body.observations is not None):
+                _auto_focus_step(project, workflow, phase["id"], step_id, agent)
+            state = project.update_workflow_step(
+                workflow,
+                phase["id"],
+                step_id,
+                status=body.status,
+                observations=body.observations,
+                agent=agent.tag(),
+            )
     except WorkflowOrderError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except StepDisabledError as e:
         raise HTTPException(status_code=409, detail={"error": "step_disabled", "message": str(e)})
+
+    if command_log:
+        project.append_step_command_log(phase["id"], step_id, command_log, agent=agent.tag())
 
     return StepEntry(
         step_id=step_id,
@@ -677,10 +592,11 @@ def update_phase_step(
     """Set a step's status and/or observations. The step must be focused first:
     claim it with status='focused', then record observations / set it done|skipped.
     Writing observations or a done|skipped status to an unfocused step is rejected
-    409 `step_not_focused`. Does NOT advance past the step on its own — even with
-    status=done, the step remains the current step on /workflow/now until
-    POST .../finish is called. Setting status back to a non-terminal value also
-    clears any prior `finished` flag."""
+    409 `step_not_focused`. Setting status=done|skipped IS the commit: it marks the
+    step `finished` (requires observations; carries `command_log` and, when
+    notes_required, a notes diff) and /workflow/now moves to the next step — there
+    is no separate finish call. Setting status back to a non-terminal value clears
+    the `finished` flag."""
     p = service.current
     wf = service.workflow_for(p)
     phase, step = _phase_step(wf, phase_id, step_id)

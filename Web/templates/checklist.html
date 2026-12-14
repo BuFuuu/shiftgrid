@@ -117,68 +117,82 @@
           {% set is_finished = r.get('finished') %}
           {% set obs_text = r.observations or '' %}
           {% set has_obs = obs_text | trim | length > 0 %}
-          {% set can_finish = (r.status not in ['pending', 'focused']) and has_obs and not is_finished %}
           {% set desc = item.description or '' %}
           {% set ex = item.examples or '' %}
+          {% set result_states = ['passed','vulnerable','warning','failed','not applicable'] %}
+          {% set is_result = r.status in result_states %}
           <li id="check-{{ item.id }}" class="step-row check-row-li status-row-{{ status_class }} {% if is_focused %}check-focused{% endif %} {% if is_finished %}check-finished{% endif %}">
             <div class="step-row-main check-row-main">
-              <strong class="check-row-title">{{ item.title }}</strong>
-              <span class="ctx-icons">
-                <button type="button" class="ctx-icon-svg check-row-ctx-toggle" aria-label="Description" data-tooltip="{{ desc or 'No description yet -- click to add' }}" data-empty="{{ 'true' if not desc else 'false' }}" data-target="check-context-{{ item.id }}">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M16 4v3h3"/><path d="M8 11h8M8 15h8M8 19h5"/></svg>
-                </button>
-                <button type="button" class="ctx-icon-svg check-row-ctx-toggle" aria-label="Examples" data-tooltip="{{ ex or 'No examples yet -- click to add' }}" data-empty="{{ 'true' if not ex else 'false' }}" data-target="check-context-{{ item.id }}">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 4 10.5c-.7.7-1 1.5-1 2.5H9c0-1-.3-1.8-1-2.5A6 6 0 0 1 12 3z"/></svg>
-                </button>
-                {{ runs_control(url_for('web.set_check_runs', check_id=item.id), item.get('runs', 1), r.get('runs_completed', 0), {'return_to': 'checklist'}, 'check') }}
-              </span>
-              <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form check-status-form">
-                <input type="hidden" name="return_to" value="checklist">
-                <input type="hidden" name="status" value="{{ r.status }}">
-              </form>
-              {# Unified state dropdown: 'focused' is the mandatory working state —
-                 you must claim a check (focus it) before recording any result.
-                 It is a real status now, so picking any option posts the status
-                 form; re-selecting 'focused' on a finished check reopens it. #}
-              <select aria-label="state" class="status status-{{ status_class }} status-select check-state-select" {% if is_finished %}title="Reopen via 'pending' to change"{% endif %}>
-                {% for s in ['focused','pending','failed','passed','warning','vulnerable','not applicable'] %}
-                  <option value="{{ s }}" {% if r.status == s %}selected{% endif %}>{{ s }}</option>
-                {% endfor %}
-              </select>
-              <button type="button" class="step-notes-preview check-row-notes-toggle" aria-label="Edit observations" data-tooltip="{{ obs_text or 'No observations yet - click to add' }}" data-empty="{{ 'false' if has_obs else 'true' }}" aria-expanded="false">
-                <span class="step-notes-preview-text">{{ obs_text if has_obs else 'add observation' }}</span>
-              </button>
-              {% if r.evidence %}
-                <span class="check-row-evidence-icons">
-                  {% for ev in r.evidence %}
-                    <a class="ctx-icon-svg check-row-evidence-link" href="{{ url_for('web.download_check_evidence', check_id=item.id, evidence_id=ev.id) }}" data-tooltip="{{ ev.name }} ({{ ev.size }} bytes)" data-empty="false" aria-label="Download evidence {{ ev.name }}" download>
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    </a>
-                  {% endfor %}
+              <span class="step-agent-corner">{{ agent_tags(r.focused_by, r.done_by) }}</span>
+              {# Zone 1 — identity: title, description, examples, runs #}
+              <div class="step-zone step-zone-identity">
+                <strong class="step-title" title="{{ item.title }}">{{ item.title }}</strong>
+                <span class="ctx-icons">
+                  <button type="button" class="ctx-icon-svg check-row-ctx-toggle" aria-label="Description" data-tooltip="{{ desc or 'No description yet -- click to add' }}" data-empty="{{ 'true' if not desc else 'false' }}" data-target="check-context-{{ item.id }}">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M16 4v3h3"/><path d="M8 11h8M8 15h8M8 19h5"/></svg>
+                  </button>
+                  <button type="button" class="ctx-icon-svg check-row-ctx-toggle" aria-label="Examples" data-tooltip="{{ ex or 'No examples yet -- click to add' }}" data-empty="{{ 'true' if not ex else 'false' }}" data-target="check-context-{{ item.id }}">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 4 10.5c-.7.7-1 1.5-1 2.5H9c0-1-.3-1.8-1-2.5A6 6 0 0 1 12 3z"/></svg>
+                  </button>
+                  {{ runs_control(url_for('web.set_check_runs', check_id=item.id), item.get('runs', 1), r.get('runs_completed', 0), {'return_to': 'checklist'}, 'check') }}
                 </span>
-              {% endif %}
-              {{ agent_tags(r.focused_by, r.done_by) }}
-              <form method="post" action="{{ url_for('web.finish_check', check_id=item.id) }}" class="inline-form">
-                <input type="hidden" name="return_to" value="checklist">
-                <button type="submit" class="ctx-icon-svg check-finish-btn" data-tooltip="{{ 'Already finished' if is_finished else ('Finish check' if can_finish else 'Set status (not pending) and add observations first') }}" data-empty="{{ 'false' if is_finished else 'true' }}" aria-label="Finish check" {% if not can_finish and not is_finished %}disabled{% endif %}>
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              </div>
+              {# Zone 2 — tools: raw capture, evidence, reset #}
+              <div class="step-zone step-zone-tools">
+                <button type="button" class="ctx-icon-svg check-row-upload-toggle" aria-label="Upload raw capture" data-tooltip="Upload raw 3rd-party tool output / screenshot / log" data-empty="true" aria-expanded="false">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 </button>
-              </form>
-              <button type="button" class="ctx-icon-svg check-row-upload-toggle" aria-label="Upload raw capture" data-tooltip="Upload raw 3rd-party tool output / screenshot / log" data-empty="true" aria-expanded="false">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              </button>
-              <form method="post" action="{{ url_for('web.reset_check', check_id=item.id) }}" class="inline-form">
-                <input type="hidden" name="return_to" value="checklist">
-                <button type="submit" class="ctx-icon-svg reset-btn" data-tooltip="Reset check" aria-label="Reset check" onclick="return confirm('Reset this check? Its status, observations, and evidence will be cleared so it can be worked again.');">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                {% if r.evidence %}
+                  <span class="step-evidence-icons">
+                    {% for ev in r.evidence %}
+                      <a class="ctx-icon-svg check-row-evidence-link" href="{{ url_for('web.download_check_evidence', check_id=item.id, evidence_id=ev.id) }}" data-tooltip="{{ ev.name }} ({{ ev.size }} bytes)" data-empty="false" aria-label="Download evidence {{ ev.name }}" download>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      </a>
+                    {% endfor %}
+                  </span>
+                {% endif %}
+                <form method="post" action="{{ url_for('web.reset_check', check_id=item.id) }}" class="inline-form">
+                  <input type="hidden" name="return_to" value="checklist">
+                  <button type="submit" class="ctx-icon-svg reset-btn" data-tooltip="Reset check" aria-label="Reset check" onclick="return confirm('Reset this check? Its status, observations, and evidence will be cleared so it can be worked again.');">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                  </button>
+                </form>
+              </div>
+              {# Zone 3 — state machine: pending -> focused -> result. A result status
+                 requires the check to be focused first (server-enforced), so the
+                 result dropdown is live only while focused; a settled result shows
+                 read-only until you re-focus to reopen it. #}
+              <div class="step-zone step-zone-fsm">
+                <div class="step-fsm" aria-label="check state">
+                  <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-fsm-form">
+                    <input type="hidden" name="return_to" value="checklist">
+                    <input type="hidden" name="status" value="pending">
+                    <button type="submit" class="fsm-node s-pending{% if r.status == 'pending' %} is-current{% endif %}"{% if r.status == 'pending' %} disabled aria-current="step"{% endif %} data-tooltip="Reset to pending"><span>pending</span></button>
+                  </form>
+                  <svg class="fsm-arrow" viewBox="0 0 34 16" width="20" height="10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="8" x2="29" y2="8"/><polyline points="23 3 30 8 23 13"/></svg>
+                  <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-fsm-form">
+                    <input type="hidden" name="return_to" value="checklist">
+                    <input type="hidden" name="status" value="focused">
+                    <button type="submit" class="fsm-node s-focused{% if is_focused %} is-current{% endif %}"{% if is_focused %} disabled aria-current="step"{% endif %} data-tooltip="{% if is_result %}Re-focus to reopen and change the result{% else %}Claim and work this check{% endif %}"><span>focused</span></button>
+                  </form>
+                  <svg class="fsm-branch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h7M9 6.5v11M9 6.5h6M9 17.5h6"/></svg>
+                  <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form fsm-result-form">
+                    <input type="hidden" name="return_to" value="checklist">
+                    <select name="status" aria-label="result" class="status status-{{ status_class }} status-select fsm-result-select{% if is_result %} is-current{% endif %}" onchange="this.form.submit()"{% if not is_focused %} disabled{% endif %}{% if is_result %} title="Re-focus to change the result"{% elif not is_focused %} data-tooltip="Focus the check first"{% endif %}>
+                      <option value="" disabled{% if not is_result %} selected{% endif %}>result…</option>
+                      {% for s in result_states %}
+                        <option value="{{ s }}"{% if r.status == s %} selected{% endif %}>{{ s }}</option>
+                      {% endfor %}
+                    </select>
+                  </form>
+                </div>
+              </div>
+              {# Zone 4 — observations #}
+              <div class="step-zone step-zone-obs">
+                <button type="button" class="step-notes-preview check-row-notes-toggle" aria-label="Edit observations" data-tooltip="{{ obs_text or 'No observations yet - click to add' }}" data-empty="{{ 'false' if has_obs else 'true' }}" aria-expanded="false">
+                  <span class="step-notes-preview-text">{{ obs_text if has_obs else 'add observation' }}</span>
                 </button>
-              </form>
-              {% if is_finished and r.get('ts') %}
-                <span class="done-at-stamp" title="Finished">
-                  <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
-                  <span>{{ r.ts | fmt_dt }}</span>
-                </span>
-              {% endif %}
+              </div>
             </div>
             <div class="step-notes-editor check-row-notes-editor row-editor" hidden>
               <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-notes-form">
@@ -433,22 +447,9 @@
       });
     });
 
-    // Unified state dropdown on each global check. 'focused' is now a real
-    // status like the rest, so every option posts the status form. Focus is
-    // mandatory before a result: the server rejects a result status until the
-    // check has been focused (the dropdown reflects the choice after reload).
-    document.querySelectorAll('.check-state-select').forEach(function (sel) {
-      sel.addEventListener('change', function () {
-        var li = sel.closest('li');
-        if (!li) return;
-        var sf = li.querySelector('.check-status-form');
-        if (!sf) return;
-        var input = sf.querySelector('input[name=status]');
-        if (input) input.value = sel.value;
-        sf.submit();
-      });
-    });
-
+    // State machine on each global check: pending / focused are pill buttons that
+    // submit their own form; the result dropdown self-submits on change (it is
+    // live only while focused — the server rejects a result before focus).
     document.querySelectorAll('.check-row-ctx-toggle').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var targetId = btn.dataset.target;

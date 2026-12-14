@@ -85,35 +85,6 @@ def update_workflow_step_context():
     return redirect(url_for("web.workflow"))
 
 
-@web_bp.post("/project/workflow/step/finish")
-@require_loaded
-def finish_workflow_step():
-    s = service()
-    project = s.current
-    phase_id = request.form.get("phase_id", "").strip()
-    step_id = request.form.get("step_id", "").strip()
-    if not phase_id or not step_id:
-        flash("phase_id and step_id required")
-        return redirect(url_for("web.workflow"))
-    state = project.get_step_state(phase_id, step_id)
-    missing = []
-    if state.get("status", "pending") not in ("done", "skipped"):
-        missing.append("status (set to done or skipped)")
-    if not (state.get("observations") or "").strip():
-        missing.append("observations")
-    missing.extend(project.step_finish_blockers(phase_id, step_id))
-    if missing:
-        flash(f"Cannot finish step: {'; '.join(missing)}")
-        return redirect(url_for("web.workflow"))
-    try:
-        project.mark_step_finished(phase_id, step_id, agent=OPERATOR_AGENT)
-    except ValueError as e:
-        flash(f"Cannot finish step: {e}")
-        return redirect(url_for("web.workflow"))
-    s.save(project)
-    return redirect(url_for("web.workflow"))
-
-
 @web_bp.post("/project/workflow/step")
 @require_loaded
 def update_workflow_step():

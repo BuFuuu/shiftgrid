@@ -49,6 +49,11 @@ def update_check(check_id):
     return_to = request.form.get("return_to", "checklist")
     try:
         project.update_check(check_id, status=status, observations=observations, endpoint_id=endpoint_id, agent=OPERATOR_AGENT)
+    except RunAgainError as e:
+        # A multi-run global check reset for another run instead of settling.
+        s.save(project)
+        flash(str(e))
+        return redirect(url_for(f"web.{return_to}"))
     except (ValueError, FocusRequiredError, ObservationsTooLongError) as e:
         flash(str(e))
         return redirect(url_for(f"web.{return_to}"))
@@ -70,27 +75,6 @@ def update_check_context(check_id):
         return redirect(url_for("web.checklist"))
     s.save(project)
     return redirect(url_for("web.checklist"))
-
-
-@web_bp.post("/project/checks/<check_id>/finish")
-@require_loaded
-def finish_check(check_id):
-    s = service()
-    project = s.current
-    return_to = request.form.get("return_to", "checklist")
-    try:
-        project.finish_global_check(check_id, agent=OPERATOR_AGENT)
-    except RunAgainError as e:
-        # Runs gate: this finish reset the check for another run. Persist the reset
-        # and surface the nudge.
-        s.save(project)
-        flash(str(e))
-        return redirect(url_for(f"web.{return_to}"))
-    except ValueError as e:
-        flash(str(e))
-        return redirect(url_for(f"web.{return_to}"))
-    s.save(project)
-    return redirect(url_for(f"web.{return_to}"))
 
 
 @web_bp.post("/project/checks/<check_id>/reset")

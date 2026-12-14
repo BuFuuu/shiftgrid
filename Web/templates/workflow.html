@@ -98,38 +98,63 @@
         {% set is_focused = (r.status == 'focused') %}
         {% set evidence_items = r.evidence or [] %}
         {% set obs_text = r.observations or '' %}
+        {% set result_states = ['passed','vulnerable','warning','failed','not applicable'] %}
+        {% set is_result = r.status in result_states %}
         <li class="step-row checklist-check-step {% if is_focused %}focused-check{% endif %}" data-check-id="{{ item.id }}">
           <div class="step-row-main">
-            <a class="step-title checklist-check-title-link" href="{{ url_for('web.checklist') }}#check-{{ item.id }}" title="Open this check on the checklist page">{{ item.title }}</a>
-            <span class="ctx-icons" aria-hidden="true"></span>
-            <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form check-status-form">
-              <input type="hidden" name="return_to" value="workflow">
-              <input type="hidden" name="status" value="{{ r.status }}">
-            </form>
-            {# Unified state dropdown: 'focused' is the mandatory working state
-               (claim) you pass through before a result — a real status now, so
-               every option posts the status form. Matches the checklist page. #}
-            <select aria-label="state" class="status status-{{ status_class }} status-select check-state-select">
-              {% for s in ['focused','pending','failed','passed','warning','vulnerable','not applicable'] %}
-                <option value="{{ s }}" {% if r.status == s %}selected{% endif %}>{{ s }}</option>
-              {% endfor %}
-            </select>
-            <button type="button" class="step-notes-preview notes-toggle" aria-label="Edit observations" data-tooltip="{{ obs_text or 'No observations yet - click to add' }}" data-empty="{{ 'true' if not obs_text else 'false' }}" aria-expanded="false">
-              <span class="step-notes-preview-text">{{ obs_text if obs_text else 'add observation' }}</span>
-            </button>
-            {% if evidence_items %}
-              <span class="step-evidence-icons">
-                {% for ev in evidence_items %}
-                  <a class="ctx-icon-svg step-evidence-link" href="{{ url_for('web.download_check_evidence', check_id=item.id, evidence_id=ev.id) }}" data-tooltip="{{ ev.name }} ({{ ev.size }} bytes)" data-empty="false" aria-label="Download evidence {{ ev.name }}" download>
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                  </a>
-                {% endfor %}
-              </span>
-            {% endif %}
-            <button type="button" class="ctx-icon-svg check-row-upload-toggle" aria-label="Upload raw capture" data-tooltip="Upload raw 3rd-party tool output / screenshot / log" data-empty="true" aria-expanded="false">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            </button>
-            {{ agent_tags(r.focused_by, r.done_by) }}
+            <span class="step-agent-corner">{{ agent_tags(r.focused_by, r.done_by) }}</span>
+            {# Zone 1 — identity: title (links to the full check on the checklist page) #}
+            <div class="step-zone step-zone-identity">
+              <a class="step-title checklist-check-title-link" href="{{ url_for('web.checklist') }}#check-{{ item.id }}" title="Open this check on the checklist page">{{ item.title }}</a>
+            </div>
+            {# Zone 2 — tools: raw capture, evidence #}
+            <div class="step-zone step-zone-tools">
+              <button type="button" class="ctx-icon-svg check-row-upload-toggle" aria-label="Upload raw capture" data-tooltip="Upload raw 3rd-party tool output / screenshot / log" data-empty="true" aria-expanded="false">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </button>
+              {% if evidence_items %}
+                <span class="step-evidence-icons">
+                  {% for ev in evidence_items %}
+                    <a class="ctx-icon-svg step-evidence-link" href="{{ url_for('web.download_check_evidence', check_id=item.id, evidence_id=ev.id) }}" data-tooltip="{{ ev.name }} ({{ ev.size }} bytes)" data-empty="false" aria-label="Download evidence {{ ev.name }}" download>
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </a>
+                  {% endfor %}
+                </span>
+              {% endif %}
+            </div>
+            {# Zone 3 — state machine: pending -> focused -> result (same as the
+               checklist page; a result needs the check focused first). #}
+            <div class="step-zone step-zone-fsm">
+              <div class="step-fsm" aria-label="check state">
+                <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-fsm-form">
+                  <input type="hidden" name="return_to" value="workflow">
+                  <input type="hidden" name="status" value="pending">
+                  <button type="submit" class="fsm-node s-pending{% if r.status == 'pending' %} is-current{% endif %}"{% if r.status == 'pending' %} disabled aria-current="step"{% endif %} data-tooltip="Reset to pending"><span>pending</span></button>
+                </form>
+                <svg class="fsm-arrow" viewBox="0 0 34 16" width="20" height="10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="8" x2="29" y2="8"/><polyline points="23 3 30 8 23 13"/></svg>
+                <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-fsm-form">
+                  <input type="hidden" name="return_to" value="workflow">
+                  <input type="hidden" name="status" value="focused">
+                  <button type="submit" class="fsm-node s-focused{% if is_focused %} is-current{% endif %}"{% if is_focused %} disabled aria-current="step"{% endif %} data-tooltip="{% if is_result %}Re-focus to reopen and change the result{% else %}Claim and work this check{% endif %}"><span>focused</span></button>
+                </form>
+                <svg class="fsm-branch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h7M9 6.5v11M9 6.5h6M9 17.5h6"/></svg>
+                <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form fsm-result-form">
+                  <input type="hidden" name="return_to" value="workflow">
+                  <select name="status" aria-label="result" class="status status-{{ status_class }} status-select fsm-result-select{% if is_result %} is-current{% endif %}" onchange="this.form.submit()"{% if not is_focused %} disabled{% endif %}{% if is_result %} title="Re-focus to change the result"{% elif not is_focused %} data-tooltip="Focus the check first"{% endif %}>
+                    <option value="" disabled{% if not is_result %} selected{% endif %}>result…</option>
+                    {% for s in result_states %}
+                      <option value="{{ s }}"{% if r.status == s %} selected{% endif %}>{{ s }}</option>
+                    {% endfor %}
+                  </select>
+                </form>
+              </div>
+            </div>
+            {# Zone 4 — observations #}
+            <div class="step-zone step-zone-obs">
+              <button type="button" class="step-notes-preview notes-toggle" aria-label="Edit observations" data-tooltip="{{ obs_text or 'No observations yet - click to add' }}" data-empty="{{ 'true' if not obs_text else 'false' }}" aria-expanded="false">
+                <span class="step-notes-preview-text">{{ obs_text if obs_text else 'add observation' }}</span>
+              </button>
+            </div>
           </div>
           <div class="step-notes-editor row-editor" hidden>
             <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-notes-form">
@@ -180,15 +205,35 @@
             {% set step_disabled = ss.disabled if ss.disabled is defined and ss.disabled else false %}
             {% set is_current_step = next_action and next_action.kind == 'do_step' and next_action.phase_id == phase.id and next_action.target == step_id %}
             <li class="step-row {% if step_disabled %}disabled-step{% endif %} {% if not access.allowed and not step_disabled %}locked{% endif %} {% if is_current_step %}current-step{% endif %}">
+              {% set has_obs = (ss.observations or '') | trim %}
+              {% set _endpoints_block = phase.id == 'endpoint_testing' and step_id in ('test_endpoints', 'review_notes_reopen_endpoints') and not endpoint_testing_status.ready %}
+              {% set step_locked = step_disabled or not access.allowed %}
+              {% set can_complete = has_obs and not step_locked and not _endpoints_block %}
+              {% set complete_hint = 'Step is disabled in this project' if step_disabled else ('Finish testing all endpoints first (todo or focused remain)' if _endpoints_block else ('Focus the step and add observations first' if not can_complete else 'Set the step done or skipped — this completes it')) %}
+              {% set fsm_linear = [
+                ('pending', 'pending', 's-pending', not step_locked, 'Reset to pending'),
+                ('focused', 'focused', 's-focused', not step_locked, 'Claim and work this step'),
+              ] %}
+              {% set fsm_ends = [
+                ('done', 'done', 's-done', can_complete, complete_hint),
+                ('skipped', 'skipped', 's-skipped', can_complete, complete_hint),
+              ] %}
               <div class="step-row-main">
-                <strong class="step-title" title="{{ step.title or step_id | replace('_', ' ') | title }}">{{ step.title or step_id | replace('_', ' ') | title }}</strong>
-                <span class="ctx-icons">
-                  <button type="button" class="ctx-icon-svg ctx-toggle" aria-label="Description" data-tooltip="{{ step_desc or 'No description yet -- click to add' }}" data-empty="{{ 'true' if not step_desc else 'false' }}">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M16 4v3h3"/><path d="M8 11h8M8 15h8M8 19h5"/></svg>
-                  </button>
-                  <button type="button" class="ctx-icon-svg ctx-toggle" aria-label="Examples" data-tooltip="{{ step_ex or 'No examples yet -- click to add' }}" data-empty="{{ 'true' if not step_ex else 'false' }}">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 4 10.5c-.7.7-1 1.5-1 2.5H9c0-1-.3-1.8-1-2.5A6 6 0 0 1 12 3z"/></svg>
-                  </button>
+                <span class="step-agent-corner">{{ agent_tags(ss.focused_by, ss.done_by) }}</span>
+                {# Zone 1 — identity: title, description, examples #}
+                <div class="step-zone step-zone-identity">
+                  <strong class="step-title" title="{{ step.title or step_id | replace('_', ' ') | title }}">{{ step.title or step_id | replace('_', ' ') | title }}</strong>
+                  <span class="ctx-icons">
+                    <button type="button" class="ctx-icon-svg ctx-toggle" aria-label="Description" data-tooltip="{{ step_desc or 'No description yet -- click to add' }}" data-empty="{{ 'true' if not step_desc else 'false' }}">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M16 4v3h3"/><path d="M8 11h8M8 15h8M8 19h5"/></svg>
+                    </button>
+                    <button type="button" class="ctx-icon-svg ctx-toggle" aria-label="Examples" data-tooltip="{{ step_ex or 'No examples yet -- click to add' }}" data-empty="{{ 'true' if not step_ex else 'false' }}">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 4 10.5c-.7.7-1 1.5-1 2.5H9c0-1-.3-1.8-1-2.5A6 6 0 0 1 12 3z"/></svg>
+                    </button>
+                  </span>
+                </div>
+                {# Zone 2 — tools: disable, evidence, raw capture, command log #}
+                <div class="step-zone step-zone-tools">
                   <form method="post" action="{{ url_for('web.toggle_workflow_step_disabled') }}" class="inline-form step-disable-form">
                     <input type="hidden" name="phase_id" value="{{ phase.id }}">
                     <input type="hidden" name="step_id" value="{{ step_id }}">
@@ -201,52 +246,60 @@
                       {% endif %}
                     </button>
                   </form>
-                </span>
-                <form method="post" action="{{ url_for('web.update_workflow_step') }}" class="inline-form step-status-form">
-                  <input type="hidden" name="phase_id" value="{{ phase.id }}">
-                  <input type="hidden" name="step_id" value="{{ step_id }}">
-                  <select name="status" aria-label="status" class="status status-{{ status_class }} status-select" {% if step_disabled %}disabled title="Step is disabled in this project"{% elif not access.allowed %}disabled title="{% if access.reason == 'future_phase' %}This phase is not current yet{% elif access.reason == 'past_phase' %}This phase has already passed{% elif access.reason == 'previous_steps_need_observations' %}Add observations to the previous step first{% else %}Mark the previous step done or skipped first{% endif %}"{% endif %} onchange="this.form.submit();">
-                    {% for s in ['pending','focused','done','skipped'] %}
-                      <option value="{{ s }}" {% if ss.status == s %}selected{% endif %}>{{ s }}</option>
-                    {% endfor %}
-                  </select>
-                </form>
-                {% if step_disabled %}
-                  <span class="step-lock muted small">disabled in this project</span>
-                {% elif not access.allowed %}
-                  <span class="step-lock muted small">
-                    {% if access.reason == 'future_phase' %}locked until this phase starts{% elif access.reason == 'past_phase' %}phase complete{% elif access.reason == 'previous_steps_need_observations' %}previous step needs observations{% else %}previous step first{% endif %}
-                  </span>
-                {% endif %}
-                <button type="button" class="step-notes-preview notes-toggle" aria-label="Edit observations" data-tooltip="{{ ss.observations or 'No observations yet - click to add' }}" data-empty="{{ 'true' if not ss.observations else 'false' }}" aria-expanded="false" {% if step_disabled %}disabled{% endif %}>
-                  <span class="step-notes-preview-text">{{ ss.observations if ss.observations else 'add observation' }}</span>
-                </button>
-                {% set step_evidence = ss.evidence if ss.evidence is defined and ss.evidence else [] %}
-                {% if step_evidence %}
-                  <span class="step-evidence-icons">
-                    {% for ev in step_evidence %}
-                      <a class="ctx-icon-svg step-evidence-link" href="{{ url_for('web.download_step_evidence', phase_id=phase.id, step_id=step_id, evidence_id=ev.id) }}" data-tooltip="{{ ev.name }} ({{ ev.size }} bytes)" data-empty="false" aria-label="Download evidence {{ ev.name }}" download>
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                      </a>
-                    {% endfor %}
-                  </span>
-                {% endif %}
-                <button type="button" class="ctx-icon-svg step-upload-toggle" aria-label="Upload raw capture" data-tooltip="Upload raw 3rd-party tool output / screenshot / log" data-empty="true" aria-expanded="false" {% if step_disabled %}disabled{% endif %}>
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                </button>
-                {% set step_log_n = (ss.command_log | length) if ss.command_log is defined and ss.command_log else 0 %}
-                <button type="button" class="step-log-btn" data-log-key="{{ phase.id }}/{{ step_id }}" data-step-title="{{ step.title or step_id | replace('_', ' ') | title }}" data-empty="{{ 'false' if step_log_n else 'true' }}" aria-label="Show command log" title="{{ (step_log_n ~ ' command' ~ ('' if step_log_n == 1 else 's') ~ ' executed by the agent') if step_log_n else 'No commands logged yet -- the agent records them when it finishes the step' }}">log{% if step_log_n %}<span class="step-log-count">{{ step_log_n }}</span>{% endif %}</button>
-                {% set _is_finished = ss.finished %}
-                {% set _endpoints_block = phase.id == 'endpoint_testing' and step_id in ('test_endpoints', 'review_notes_reopen_endpoints') and not endpoint_testing_status.ready %}
-                {% set _can_finish = ss.status in ('done', 'skipped') and (ss.observations or '') | trim and not step_disabled and not _endpoints_block %}
-                <form method="post" action="{{ url_for('web.finish_workflow_step') }}" class="inline-form step-finish-form">
-                  <input type="hidden" name="phase_id" value="{{ phase.id }}">
-                  <input type="hidden" name="step_id" value="{{ step_id }}">
-                  <button type="submit" class="ctx-icon-svg step-finish-btn" data-tooltip="{{ 'Step is disabled in this project' if step_disabled else ('Finished' if _is_finished else ('Finish step' if _can_finish else ('Finish testing all endpoints first (todo or focused remain)' if _endpoints_block else 'Set status to done or skipped and add observations first'))) }}" data-empty="{{ 'false' if _is_finished else 'true' }}" {% if not _can_finish and not _is_finished %}disabled{% endif %} aria-label="Finish step">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                  {% set step_evidence = ss.evidence if ss.evidence is defined and ss.evidence else [] %}
+                  {% if step_evidence %}
+                    <span class="step-evidence-icons">
+                      {% for ev in step_evidence %}
+                        <a class="ctx-icon-svg step-evidence-link" href="{{ url_for('web.download_step_evidence', phase_id=phase.id, step_id=step_id, evidence_id=ev.id) }}" data-tooltip="{{ ev.name }} ({{ ev.size }} bytes)" data-empty="false" aria-label="Download evidence {{ ev.name }}" download>
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        </a>
+                      {% endfor %}
+                    </span>
+                  {% endif %}
+                  <button type="button" class="ctx-icon-svg step-upload-toggle" aria-label="Upload raw capture" data-tooltip="Upload raw 3rd-party tool output / screenshot / log" data-empty="true" aria-expanded="false" {% if step_disabled %}disabled{% endif %}>
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                   </button>
-                </form>
-                {{ agent_tags(ss.focused_by, ss.done_by) }}
+                  {% set step_log_n = (ss.command_log | length) if ss.command_log is defined and ss.command_log else 0 %}
+                  <button type="button" class="step-log-btn" data-log-key="{{ phase.id }}/{{ step_id }}" data-step-title="{{ step.title or step_id | replace('_', ' ') | title }}" data-empty="{{ 'false' if step_log_n else 'true' }}" aria-label="Show command log" title="{{ (step_log_n ~ ' command' ~ ('' if step_log_n == 1 else 's') ~ ' executed by the agent') if step_log_n else 'No commands logged yet -- the agent records them on the done/skipped call that completes the step' }}">log{% if step_log_n %}<span class="step-log-count">{{ step_log_n }}</span>{% endif %}</button>
+                </div>
+                {# Zone 3 — state machine: pending -> focused -> ( done | skipped ) #}
+                <div class="step-zone step-zone-fsm">
+                  <div class="step-fsm" aria-label="step state">
+                    {% for value, label, cls, enabled, title in fsm_linear %}
+                      {% if value == 'focused' %}<svg class="fsm-arrow" viewBox="0 0 34 16" width="20" height="10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="8" x2="29" y2="8"/><polyline points="23 3 30 8 23 13"/></svg>{% endif %}
+                      <form method="post" action="{{ url_for('web.update_workflow_step') }}" class="inline-form step-fsm-form">
+                        <input type="hidden" name="phase_id" value="{{ phase.id }}">
+                        <input type="hidden" name="step_id" value="{{ step_id }}">
+                        <input type="hidden" name="status" value="{{ value }}">
+                        <button type="submit" class="fsm-node {{ cls }}{% if ss.status == value %} is-current{% endif %}" {% if ss.status == value or not enabled %}disabled{% endif %} data-tooltip="{{ title }}"{% if ss.status == value %} aria-current="step"{% endif %}><span>{{ label }}</span></button>
+                      </form>
+                    {% endfor %}
+                    {# fork into the two mutually-exclusive outcomes #}
+                    <svg class="fsm-branch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h7M9 6.5v11M9 6.5h6M9 17.5h6"/></svg>
+                    <span class="fsm-ending" role="group" aria-label="ending — choose one">
+                      {% for value, label, cls, enabled, title in fsm_ends %}
+                        {% if not loop.first %}<span class="fsm-end-sep" aria-hidden="true">or</span>{% endif %}
+                        <form method="post" action="{{ url_for('web.update_workflow_step') }}" class="inline-form step-fsm-form">
+                          <input type="hidden" name="phase_id" value="{{ phase.id }}">
+                          <input type="hidden" name="step_id" value="{{ step_id }}">
+                          <input type="hidden" name="status" value="{{ value }}">
+                          <button type="submit" class="fsm-node fsm-end {{ cls }}{% if ss.status == value %} is-current{% endif %}" {% if ss.status == value or not enabled %}disabled{% endif %} data-tooltip="{{ title }}"{% if ss.status == value %} aria-current="step"{% endif %}><span>{{ label }}</span></button>
+                        </form>
+                      {% endfor %}
+                    </span>
+                  </div>
+                  {% if not access.allowed and not step_disabled %}
+                    <span class="step-lock-ico" data-tooltip="{% if access.reason == 'future_phase' %}Locked until this phase starts{% elif access.reason == 'past_phase' %}Phase complete{% elif access.reason == 'previous_steps_need_observations' %}The previous step needs observations first{% else %}Finish the previous step first{% endif %}" aria-label="locked">
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                    </span>
+                  {% endif %}
+                </div>
+                {# Zone 4 — observations #}
+                <div class="step-zone step-zone-obs">
+                  <button type="button" class="step-notes-preview notes-toggle" aria-label="Edit observations" data-tooltip="{{ ss.observations or 'No observations yet - click to add' }}" data-empty="{{ 'true' if not ss.observations else 'false' }}" aria-expanded="false" {% if step_disabled %}disabled{% endif %}>
+                    <span class="step-notes-preview-text">{{ ss.observations if ss.observations else 'add observation' }}</span>
+                  </button>
+                </div>
               </div>
               <div class="step-notes-editor row-editor" hidden>
                 <form method="post" action="{{ url_for('web.update_workflow_step') }}" class="inline-form step-notes-form">
@@ -478,20 +531,9 @@
         if (span) span.textContent = (input.files && input.files.length) ? input.files[0].name : 'Choose file';
       });
     });
-    // Unified state dropdown on global-checks: 'focused' is now a real status like
-    // the rest, so every option posts the status form. Focus is mandatory before
-    // a result — the server rejects a result status until the check is focused.
-    document.querySelectorAll('.check-state-select').forEach(function (sel) {
-      sel.addEventListener('change', function () {
-        var li = sel.closest('li');
-        if (!li) return;
-        var sf = li.querySelector('.check-status-form');
-        if (!sf) return;
-        var input = sf.querySelector('input[name=status]');
-        if (input) input.value = sel.value;
-        sf.submit();
-      });
-    });
+    // State machine on global-checks: pending / focused are pill buttons that
+    // submit their own form; the result dropdown self-submits on change (live
+    // only while focused — the server rejects a result before focus).
   })();
   (function () {
     // Arriving from another page with #phase-<id> in the URL: the browser's

@@ -1,5 +1,5 @@
-{# Command-log popup for workflow steps. The agent sends `command_log` with
-   POST /workflow/.../finish; the view ships the non-empty logs as JSON below and
+{# Command-log popup for workflow steps. The agent sends `command_log` on the
+   done/skipped PUT to the step; the view ships the non-empty logs as JSON below and
    static/command-log.js renders them (shell tokenizer + highlighter + layout). #}
 <script type="application/json" id="step-command-logs">{{ step_logs | tojson }}</script>
 <div class="endpoint-modal-backdrop" id="cmdlog-modal" hidden data-script-url="{{ url_for('web.step_script_source', phase_id='__P__', step_id='__S__', sha256='__H__') }}">

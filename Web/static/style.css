@@ -63,9 +63,11 @@
   --accent-2:      #1683CC;         /* pressed / primary-button depth */
 
   /* --- Semantic severity (the only ordered scale) --- */
+  --info: var(--accent);     /* info */
   --ok:   var(--sp-green);   /* low */
   --warn: var(--sp-amber);   /* medium */
-  --bad:  var(--sp-red);     /* high  (info = --accent, critical = --sp-magenta) */
+  --bad:  var(--sp-red);     /* high */
+  --crit: var(--sp-magenta); /* critical */
 
   /* --- Per-section identity colours (sidebar icons + page headers) --- */
   --ic-projects:  var(--sp-purple);
@@ -1000,8 +1002,8 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .sev-stat-num { font-size: 36px; font-weight: 700; line-height: 1; }
 .sev-stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; font-weight: 600; }
 
-.sev-stat.severity-critical { border-left-color: #d946ef; color: #d946ef; }
-.sev-stat.severity-critical .sev-stat-num { color: #d946ef; }
+.sev-stat.severity-critical { border-left-color: var(--crit); color: var(--crit); }
+.sev-stat.severity-critical .sev-stat-num { color: var(--crit); }
 .sev-stat.severity-high { border-left-color: var(--bad); color: var(--bad); }
 .sev-stat.severity-high .sev-stat-num { color: var(--bad); }
 .sev-stat.severity-medium { border-left-color: var(--warn); color: var(--warn); }
@@ -1140,9 +1142,9 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .finding-expand { flex: 0 0 auto; color: var(--muted); }
 
 /* Severity accents */
-.finding-card.severity-critical { border-left-color: #d946ef; }
-.finding-card.severity-critical .finding-sev-icon { background: rgba(217,70,239,0.14); color: #d946ef; }
-.finding-card.severity-critical .finding-sev { background: rgba(217,70,239,0.18); color: #d946ef; }
+.finding-card.severity-critical { border-left-color: var(--crit); }
+.finding-card.severity-critical .finding-sev-icon { background: color-mix(in srgb, var(--crit) 14%, transparent); color: var(--crit); }
+.finding-card.severity-critical .finding-sev { background: color-mix(in srgb, var(--crit) 18%, transparent); color: var(--crit); }
 .finding-card.severity-high { border-left-color: var(--bad); }
 .finding-card.severity-high .finding-sev-icon { background: rgba(248,113,113,0.14); color: var(--bad); }
 .finding-card.severity-high .finding-sev { background: rgba(248,113,113,0.18); color: var(--bad); }
@@ -2080,15 +2082,18 @@ table.list tr.sub td.indent { padding-left: 22px; color: var(--muted); }
   .endpoint-card summary { align-items: flex-start; }
   .endpoint-summary-meta { justify-content: flex-start; }
 }
+/* Prefixed with .pill so these win over the base `.pill` rule, which is defined
+   later in the file (equal specificity would otherwise let .pill's muted colour
+   override every status pill). Colours come from the project tokens. */
 .endpoint-status-pill { font-weight: 600; }
-.endpoint-status-pill-todo { background: var(--chip); color: var(--muted); }
-.endpoint-status-pill-focused { background: rgba(28,156,236,0.16); border-color: rgba(28,156,236,0.42); color: var(--accent); }
-.endpoint-status-pill-tested {
-  background: rgba(74,222,128,0.18);
-  border-color: rgba(74,222,128,0.50);
+.pill.endpoint-status-pill-todo { background: var(--chip); color: var(--muted); }
+.pill.endpoint-status-pill-focused { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: color-mix(in srgb, var(--accent) 42%, transparent); color: var(--accent); }
+.pill.endpoint-status-pill-tested {
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 50%, transparent);
   color: var(--ok);
 }
-.endpoint-status-pill-out_of_scope { background: rgba(139,147,167,0.18); color: var(--muted); opacity: 0.85; }
+.pill.endpoint-status-pill-out_of_scope { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); opacity: 0.85; }
 .pill.endpoint-vuln-pill { font-weight: 700; background: rgba(127,29,29,0.70); border-color: rgba(127,29,29,0.70); color: #fecaca; }
 .endpoint-card.endpoint-status-tested {
   border-left: 4px solid var(--ok);
@@ -2237,8 +2242,10 @@ table.list tr.sub td.indent { padding-left: 22px; color: var(--muted); }
 @media (max-width: 820px) { .check-filter-stats { grid-template-columns: repeat(3, 1fr); } }
 .check-action-stats { display: flex; flex-wrap: wrap; gap: clamp(6px, 0.9vw, 12px); }
 
-/* Status count panels — modelled on the findings severity panels (.sev-stat),
-   but they start grey and only light up in the status colour once selected. */
+/* Status count panels — modelled on the findings severity panels (.sev-stat):
+   the status colour (via --stat-color) tints the left edge, icon and number by
+   default, exactly like the findings tiles, and selecting one strengthens the
+   full border and adds the active marker. */
 .check-filter-stat {
   --stat-color: var(--muted);
   position: relative;
@@ -2247,23 +2254,23 @@ table.list tr.sub td.indent { padding-left: 22px; color: var(--muted); }
   gap: 6px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-left: 4px solid var(--border-2);
+  border-left: 4px solid var(--stat-color);
   border-radius: 12px;
   padding: 14px clamp(8px, 1.1vw, 16px);
   box-shadow: var(--shadow);
-  color: var(--muted);
+  color: var(--stat-color);
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition: transform 0.15s, border-color 0.15s, color 0.15s;
 }
 .check-filter-stat:hover { transform: translateY(-2px); }
-.check-filter-stat-icon { position: absolute; top: 12px; right: 12px; opacity: 0.85; z-index: 1; }
-.check-filter-stat-num { font-size: 30px; font-weight: 700; line-height: 1; color: var(--text); position: relative; z-index: 1; }
+.check-filter-stat-icon { position: absolute; top: 12px; right: 12px; opacity: 0.85; z-index: 1; color: var(--stat-color); }
+.check-filter-stat-num { font-size: 30px; font-weight: 700; line-height: 1; color: var(--stat-color); position: relative; z-index: 1; }
 .check-filter-stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; position: relative; z-index: 1; }
 
-/* Per-status colour, applied only once the panel is selected (via --stat-color). */
-.check-filter-stat.f-vulnerable { --stat-color: #991b1b; }
+/* Per-status colour (project tokens). Vulnerable uses the palette red. */
+.check-filter-stat.f-vulnerable { --stat-color: var(--bad); }
 .check-filter-stat.f-warning,
 .check-filter-stat.f-failed { --stat-color: var(--warn); }
 .check-filter-stat.f-passed { --stat-color: var(--ok); }
@@ -2284,6 +2291,7 @@ table.list tr.sub td.indent { padding-left: 22px; color: var(--muted); }
 .check-filter-stat.filtered {
   color: var(--stat-color);
   border-color: var(--stat-color);
+  background: color-mix(in srgb, var(--stat-color) 10%, var(--panel));
 }
 .check-filter-stat.filtered .check-filter-stat-num { color: var(--stat-color); }
 .check-filter-stat.filtered::after {
@@ -3107,18 +3115,98 @@ table.list tr.status-row-not_applicable td:first-child { border-left: 3px solid 
 .step-row-main {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 10px;
   width: 100%;
   min-width: 0;
 }
+/* Four-zone workflow step row: identity | tools | state machine | observations,
+   separated by hairline dividers, with the agent label pinned to the row's
+   top-right corner. */
+.stage-steps li.step-row { position: relative; }
+.step-zone { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.step-zone + .step-zone { border-left: 1px solid var(--border); padding-left: 12px; }
+.step-zone-identity { flex: 0 0 auto; min-width: 0; }
+.step-zone-tools { flex: 0 0 auto; }
+.step-zone-fsm { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 8px; }
+.step-zone-obs { flex: 1 1 auto; min-width: 90px; }
+/* Agent label: a small stamp tucked onto the row's top-right corner, floating
+   just above the edge. */
+.step-agent-corner { position: absolute; top: -9px; right: 12px; display: inline-flex; gap: 4px; z-index: 3; }
+.step-agent-corner:empty { display: none; }
+.step-agent-corner .agent-tag { font-size: 10px; padding: 1px 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.28); }
+/* Keep the four zones on one line (outranks .stage-steps li > div:first-child). */
+.stage-steps li.step-row > .step-row-main { flex-wrap: nowrap; }
+@media (max-width: 760px) {
+  .stage-steps li.step-row > .step-row-main { flex-wrap: wrap; }
+  .step-zone + .step-zone { border-left: none; padding-left: 0; }
+}
+
+/* Compact step state machine — reuses .fsm-node / .fsm-arrow from the endpoint FSM.
+   Linear path (pending -> focused) then a fork into one "ending" control whose two
+   halves (done | skipped) are mutually exclusive. */
+.step-fsm { display: inline-flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+.step-fsm .step-fsm-form { display: inline-flex; margin: 0; }
+.step-fsm .fsm-node { font-size: 11px; padding: 1px 8px; cursor: pointer; }
+.step-fsm .fsm-node.is-current { cursor: default; }
+.step-fsm .fsm-node:disabled:not(.is-current) { opacity: 0.42; cursor: not-allowed; }
+.step-fsm .fsm-arrow { width: 20px; }
+/* Fork glyph that splits the linear path into the two outcomes. */
+.fsm-branch { color: var(--muted); opacity: 0.55; flex: none; margin: 0 1px; }
+/* The ending control: two outcome halves sharing one pill, divided by "or". */
+.fsm-ending {
+  display: inline-flex; align-items: center; gap: 0;
+  padding: 2px; border: 1px solid var(--border-2); border-radius: 999px;
+  background: var(--chip);
+}
+.fsm-ending .step-fsm-form { display: inline-flex; }
+.fsm-end {
+  --c: var(--muted);
+  border: none; background: transparent; border-radius: 999px;
+  color: var(--muted); font-weight: 600;
+}
+.fsm-end.s-done { --c: var(--ok); }
+.fsm-end.s-skipped { --c: var(--warn); }
+.fsm-end.is-current {
+  color: var(--text);
+  background: color-mix(in srgb, var(--c) 20%, var(--panel));
+  box-shadow: inset 0 0 0 1px var(--c);
+  opacity: 1;
+}
+.fsm-end:not(.is-current):hover:not(:disabled) { background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--text); }
+.fsm-ending .fsm-end:disabled:not(.is-current) { opacity: 0.4; }
+.fsm-end-sep {
+  font-size: 9px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+  color: var(--muted); padding: 0 4px; user-select: none;
+}
+/* Lock marker replaces the old verbose "locked until..." text. */
+.step-lock-ico { display: inline-flex; align-items: center; color: var(--muted); opacity: 0.65; flex: none; cursor: help; }
+/* Checklist result dropdown: the "ending" of a check's state machine. Styled to
+   match the fsm pills; coloured by its status-<result> class once settled. */
+.fsm-result-form { display: inline-flex; margin: 0; }
+.step-fsm .fsm-result-select {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 22px 2px 10px;
+  border: 1px solid var(--border-2);
+  border-radius: 999px;
+  line-height: 1.7;
+}
+/* Before a result is set: neutral "result…" prompt on a plain chip. */
+.step-fsm .fsm-result-select:not(.is-current) { background-color: var(--chip); color: var(--muted); }
+/* Once settled, defer entirely to the canonical .status-<result> pill (same
+   background + colour the checklist, findings and tables use — so a vulnerable
+   result keeps its dark-red alarm treatment); just add a matching outline. */
+.step-fsm .fsm-result-select.is-current { border-color: currentColor; }
+.step-fsm .fsm-result-select:disabled { cursor: default; opacity: 1; }
 /* Fixed-width title column (~30 chars) so the icons and status dropdown on every
    row line up on the same vertical edge. Longer titles ellipsis; the full text
    stays available on hover via the title attribute. A thin divider closes the
    column so the alignment reads as intentional structure. */
 .step-title {
-  flex: 0 0 30ch; width: 30ch; max-width: 30ch; min-width: 0;
+  flex: 0 0 34ch; width: 34ch; max-width: 34ch; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding-right: 12px;
+  padding-right: 10px;
   border-right: 1px solid var(--border);
 }
 @media (max-width: 700px) {
@@ -3220,7 +3308,7 @@ body.js-tooltips [data-tooltip]::after { display: none !important; }
 /* Min 102px keeps the status dropdowns aligned across rows; grows past that only
    when a multi-run check adds its runs progress bar, so the bar no longer spills
    over the status dropdown. */
-.ctx-icons { flex: 0 0 auto; min-width: 102px; display: inline-flex; align-items: center; gap: 6px; }
+.ctx-icons { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; }
 .ctx-icon-svg {
   position: relative;
   display: inline-flex;

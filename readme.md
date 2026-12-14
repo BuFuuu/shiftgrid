@@ -18,7 +18,7 @@ Test observations, notes.md and a findings list help keep track of all actions a
   </a>
 </p>
 
-Ideas behind this project:
+**Ideas behind this project:**
 - like humans, agents need structure to get stuff done
 - prompt engine = simple workflow.json (easy to modify)
 - observations preserve knowledge without bloating agent context windows
@@ -31,7 +31,7 @@ Ideas behind this project:
 - checklists prevent missed tests, endpoint lists prevent missed scope
 - professional workflows and checklists, refined over years of real testing
 
-All in all it comes down to:
+**All in all it comes down to:**
 - LLM token stream (thinking) -> ChatGPT (talking) -> Claude Code agent (acting) -> Workflows (working)
 - context window (short-term mem) -> notes page (project-wide mem) -> observations (detailed, long-term mem)
 

@@ -34,7 +34,7 @@ Projects are stored in `~/shiftgrid-projects`.
 
 **From source:** clone the repo, run `pip install -r requirements.txt` in a venv, then `python app.py`.
 
-# Ideas behind this project:
+# Ideas behind this project
 
 - like humans, agents need structure to get stuff done
 - prompt engine = simple workflow.json (easy to modify)

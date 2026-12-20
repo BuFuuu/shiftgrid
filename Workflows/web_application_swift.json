@@ -18,7 +18,7 @@
         {"check": "analyze_javascript", "title": "Skim the App's JavaScript", "description": "One pass over the application's own JavaScript (not frameworks). Extract API routes and parameters -- often the fastest way to find endpoints that content discovery misses.", "examples": "Download the main bundle, grep for '/api/', 'fetch(', 'axios'"},
         {"check": "plan_content_discovery", "title": "Plan Content Discovery", "description": "Plan one quick web content-discovery run. Pick a wordlist of at most 5k entries, decide file extensions, target paths and a filter against the baseline 404. Keep it focused and fast.", "examples": "Wordlist: SecLists/Discovery/Web-Content/common.txt (~4.7k)\nFilter: capture a known 404 first, then -fc 404 or -fs <size>\nExtensions: pick one, e.g. -e .php"},
         {"check": "run_content_discovery", "title": "Run Content Discovery", "repeatable": true, "description": "Execute the discovery plan. Filter out the baseline response, review the hits, then add every real path through /api/v1/endpoint/.. so later phases test them.", "examples": "ffuf -u https://target.com/FUZZ -w common.txt -fc 404\nThen POST /api/v1/endpoint for each confirmed path."},
-        {"check": "add_endpoints_to_list", "title": "Add Endpoints To ShiftGrid", "repeatable": true, "description": "Add all web paths you found so far to the endpoints list."}
+        {"check": "add_endpoints_to_list", "title": "Add Endpoints To shiftGRID", "repeatable": true, "description": "Add all web paths you found so far to the endpoints list."}
       ]
     },
     {

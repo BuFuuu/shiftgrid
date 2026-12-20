@@ -44,7 +44,7 @@ def require_agent(
             detail={
                 "error": "agent_identity_required",
                 "message": (
-                    "Every ShiftGrid API request (except GET /api/v1/help and "
+                    "Every shiftGRID API request (except GET /api/v1/help and "
                     "GET /api/v1/agent-id) must carry the X-Agent-Id and X-Agent-Alias "
                     "headers so concurrent agents can be told apart and their work "
                     "attributed. If you don't have an id yet, GET /api/v1/agent-id to "

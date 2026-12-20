@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_workflow_type.html" as workflow_type %}
 
-{% block full_title %}ShiftGrid - {{ overall_progress }}% done{% endblock %}
+{% block full_title %}shiftGRID - {{ overall_progress }}% done{% endblock %}
 
 {% macro phase_icon(phase) -%}
 <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">{% if phase.icon %}{{ phase.icon | safe }}{% else %}<circle cx="12" cy="12" r="4" fill="currentColor"/>{% endif %}</svg>
@@ -97,6 +97,7 @@
 {% if s == 'workflow' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="6" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 6H15.5M18 8.5V15.5M15.5 18H8.5M6 15.5V8.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
 {%- elif s == 'checklist' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 12l3 3 5-6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
 {%- elif s == 'endpoints' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>
+{%- elif s == 'deepdives' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5.5" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9l3 3-3 3-3-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="18.5" cy="18.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.3 7.3l3.1 3.1M13.6 13.6l3.1 3.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
 {%- elif s == 'notes' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h7M9 17h5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
 {%- elif s == 'findings' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-1.5L12 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
 {%- endif %}
@@ -197,6 +198,10 @@
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>
         <span>Endpoints</span>
       </a>
+      <a href="{{ url_for('web.deepdives') }}" class="{% if section == 'deepdives' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5.5" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9l3 3-3 3-3-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="18.5" cy="18.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.3 7.3l3.1 3.1M13.6 13.6l3.1 3.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Deepdives</span>
+      </a>
       <a href="{{ url_for('web.notes') }}" class="{% if section == 'notes' %}active{% endif %}">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h7M9 17h5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
         <span>Notes</span>
@@ -223,7 +228,7 @@
   </aside>
 
   <main class="content {% block content_class %}{% endblock %}">
-    {% set _titles = {'workflow': 'Workflow', 'checklist': 'Checklist', 'endpoints': 'Endpoints', 'notes': 'Notes', 'findings': 'Findings', 'operator_docs': 'Operator actions'} %}
+    {% set _titles = {'workflow': 'Workflow', 'checklist': 'Checklist', 'endpoints': 'Endpoints', 'deepdives': 'Deepdives', 'notes': 'Notes', 'findings': 'Findings', 'operator_docs': 'Operator actions'} %}
     {% set hdr = namespace(title=_titles.get(section, ''), icon='') %}
     {% for item in extra_nav %}{% if item.section == section %}{% set hdr.title = item.label %}{% set hdr.icon = item.icon %}{% endif %}{% endfor %}
     {% if hdr.title %}

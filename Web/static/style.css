@@ -77,6 +77,7 @@
   --ic-endpoints: var(--sp-indigo);
   --ic-notes:     var(--sp-orange);
   --ic-findings:  var(--sp-amber);
+  --ic-deepdives: var(--sp-magenta);
 }
 
 :root[data-theme="light"] {
@@ -119,6 +120,7 @@
   --ic-endpoints: var(--sp-indigo);
   --ic-notes:     var(--sp-orange);
   --ic-findings:  var(--sp-amber);
+  --ic-deepdives: var(--sp-magenta);
 }
 
 * { box-sizing: border-box; }
@@ -285,7 +287,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: 
   cursor: pointer;
 }
 .brand-logo {
-  /* The logo already carries the ShiftGrid wordmark, so it stands alone,
+  /* The logo already carries the shiftGRID wordmark, so it stands alone,
      centred over the sidebar column. Sized by height to keep the text legible. */
   width: auto;
   height: 104px;
@@ -404,6 +406,7 @@ main.content.projects-content { max-width: 1500px; width: 100%; }
 .page-header-endpoints { --page-accent: var(--ic-endpoints); }
 .page-header-notes     { --page-accent: var(--ic-notes); }
 .page-header-findings  { --page-accent: var(--ic-findings); }
+.page-header-deepdives { --page-accent: var(--ic-deepdives); }
 .page-header-projects  .page-header-icon { color: var(--ic-projects); }
 .page-header-scope     .page-header-icon { color: var(--ic-scope); }
 .page-header-workflow  .page-header-icon { color: var(--ic-workflow); }
@@ -411,6 +414,7 @@ main.content.projects-content { max-width: 1500px; width: 100%; }
 .page-header-endpoints .page-header-icon { color: var(--ic-endpoints); }
 .page-header-notes     .page-header-icon { color: var(--ic-notes); }
 .page-header-findings  .page-header-icon { color: var(--ic-findings); }
+.page-header-deepdives .page-header-icon { color: var(--ic-deepdives); }
 
 /* Pixel-terminal accents: counts, IDs and the section subtitle render in the
    VT face so numbers read like a readout rather than body text. Scoped to small
@@ -853,6 +857,7 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .sidebar nav a[href$="/endpoints"] { --link-icon: var(--ic-endpoints); }
 .sidebar nav a[href$="/notes"]     { --link-icon: var(--ic-notes); }
 .sidebar nav a[href$="/findings"]  { --link-icon: var(--ic-findings); }
+.sidebar nav a[href$="/deepdives"] { --link-icon: var(--ic-deepdives); }
 
 .sidebar nav a svg { color: var(--muted); transition: color 0.15s ease; }
 /* The checklist/endpoints links each carry a small texture patch on the
@@ -860,7 +865,8 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
    background. The patch lives in ::after, is fade-masked into the link
    so it dissolves softly toward the label, and lifts on hover/active. */
 .sidebar nav a[href$="/checklist"]::after,
-.sidebar nav a[href$="/endpoints"]::after {
+.sidebar nav a[href$="/endpoints"]::after,
+.sidebar nav a[href$="/deepdives"]::after {
   content: "";
   position: absolute;
   top: 6px; bottom: 6px; right: 8px;
@@ -888,10 +894,24 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 :root[data-theme="light"] .sidebar nav a[href$="/endpoints"]::after {
   background-image: radial-gradient(rgba(30,40,70,0.40) 1px, transparent 1px);
 }
+/* Deepdives: a fine graph-paper grid (lines, where endpoints have dots). */
+.sidebar nav a[href$="/deepdives"]::after {
+  background-image:
+    linear-gradient(rgba(255,255,255,0.20) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.20) 1px, transparent 1px);
+  background-size: 7px 7px;
+}
+:root[data-theme="light"] .sidebar nav a[href$="/deepdives"]::after {
+  background-image:
+    linear-gradient(rgba(30,40,70,0.24) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30,40,70,0.24) 1px, transparent 1px);
+}
 .sidebar nav a[href$="/checklist"]:hover::after,
 .sidebar nav a[href$="/checklist"].active::after,
 .sidebar nav a[href$="/endpoints"]:hover::after,
-.sidebar nav a[href$="/endpoints"].active::after {
+.sidebar nav a[href$="/endpoints"].active::after,
+.sidebar nav a[href$="/deepdives"]:hover::after,
+.sidebar nav a[href$="/deepdives"].active::after {
   opacity: 0.95;
 }
 
@@ -2941,6 +2961,18 @@ table.list tr.status-row-not_applicable td:first-child { border-left: 3px solid 
 }
 .fsm-node.is-current .fsm-ico { color: var(--c); }
 .fsm-node.ghost { opacity: 0.4; }
+/* The live "focused" node in a step/check state machine: stronger blue fill
+   plus a pulsing azure glow so the claimed state is unmissable (the terminal
+   states stay calm). Higher specificity than .is-current, so it wins. */
+.fsm-node.s-focused.is-current {
+  background: color-mix(in srgb, var(--accent) 26%, var(--panel));
+  border-color: var(--accent);
+  animation: fsm-focus-glow 1.6s ease-in-out infinite;
+}
+@keyframes fsm-focus-glow {
+  0%, 100% { box-shadow: 0 0 0 1px var(--accent), 0 0 6px 0 rgba(28,156,236,0.35); }
+  50%      { box-shadow: 0 0 0 1px var(--accent), 0 0 15px 2px rgba(28,156,236,0.65); }
+}
 .fsm-arrow { color: var(--muted); flex: none; }
 .fsm-edge { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1; }
 .fsm-stage {
@@ -4009,3 +4041,291 @@ details.endpoint-card {
 .cl-py-cmt  { color: var(--muted); font-style: italic; }
 .cl-py-deco { color: var(--sp-magenta); }
 .cl-py-self { color: var(--sp-orange); }
+
+
+/* ============================================================================
+   DEEPDIVES PAGE
+   A deepdive card reuses the endpoint card; inside it, the graph runs left to
+   right: origin -> intents (dashed: a step into the unknown) -> facts (solid,
+   green edge: a stepping stone) -> goal. Edges are drawn by deepdives.js.
+   ========================================================================== */
+.deepdive-list { display: flex; flex-direction: column; gap: 14px; }
+
+/* Card texture: the page's own faint graph-paper grid instead of the endpoint
+   dots it would inherit (same restraint as the check stripes / endpoint dots). */
+details.endpoint-card.deepdive-card {
+  background-image:
+    linear-gradient(rgba(255,255,255,0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.028) 1px, transparent 1px) !important;
+  background-size: 14px 14px !important;
+  background-position: -1px -1px !important;
+}
+:root[data-theme="light"] details.endpoint-card.deepdive-card {
+  background-image:
+    linear-gradient(rgba(30,40,70,0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30,40,70,0.035) 1px, transparent 1px) !important;
+}
+
+/* Status tiles */
+.check-filter-stat.f-suggested { --stat-color: var(--sp-purple); }
+.check-filter-stat.f-active    { --stat-color: var(--accent); }
+.check-filter-stat.f-complete  { --stat-color: var(--ok); }
+.check-filter-stat.f-abandoned,
+.check-filter-stat.f-dismissed { --stat-color: var(--muted); }
+
+/* Card left edge follows the status, open or folded. */
+.deepdive-card.dd-status-suggested,
+.deepdive-card.dd-status-suggested[open] { border-left-color: var(--sp-purple); }
+.deepdive-card.dd-status-active,
+.deepdive-card.dd-status-active[open] { border-left-color: var(--accent); }
+.deepdive-card.dd-status-complete,
+.deepdive-card.dd-status-complete[open] { border-left-color: var(--ok); }
+.deepdive-card.dd-status-abandoned,
+.deepdive-card.dd-status-dismissed { opacity: 0.75; }
+.deepdive-card.dd-status-active summary::before { color: var(--accent); }
+.deepdive-card.dd-status-complete summary::before { color: var(--ok); }
+
+.dd-status-pill { font-weight: 600; }
+.pill.dd-status-pill-suggested { background: color-mix(in srgb, var(--sp-purple) 18%, transparent); color: var(--sp-purple); }
+.pill.dd-status-pill-active    { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.pill.dd-status-pill-complete  { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.pill.dd-status-pill-abandoned,
+.pill.dd-status-pill-dismissed { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
+.pill.dd-reason-pill { background: transparent; border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); color: var(--warn); }
+
+/* Facts about the deepdive: label column + text column. */
+.dd-meta {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+.dd-meta dt {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding-top: 2px;
+}
+.dd-meta dd { margin: 0; color: var(--text); line-height: 1.5; overflow-wrap: anywhere; }
+.dd-meta .dd-plan { white-space: pre-line; }
+.dd-endpoints { display: flex; flex-wrap: wrap; gap: 6px; }
+.dd-endpoints code { font-size: 12px; }
+
+/* The graph */
+.dd-graph {
+  position: relative;
+  overflow: auto;
+  max-height: 72vh;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px;
+}
+.dd-graph-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.dd-graph-cols {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.dd-col {
+  flex: 1 0 150px;
+  max-width: 220px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+.dd-col:empty,
+.dd-col[hidden],
+.dd-node[hidden] { display: none; }
+
+/* View bar above a graph: what to show, and what to hide. */
+.dd-graph-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.dd-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.dd-seg-btn,
+.dd-chip {
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.dd-seg-btn { border: 0; padding: 5px 12px; }
+.dd-seg-btn + .dd-seg-btn { border-left: 1px solid var(--border); }
+.dd-seg-btn:hover,
+.dd-chip:hover { color: var(--text); }
+.dd-seg-btn.is-on { background: var(--panel-2); color: var(--text); }
+.dd-chip { border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; }
+.dd-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+.dd-node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--panel);
+  border: 1px solid var(--border-2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.dd-node-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.dd-node-id {
+  font-family: var(--vt-accent-font);
+  font-size: 16px;
+  line-height: 1;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+}
+.dd-node-flag { margin-left: auto; font-weight: 500; text-transform: none; letter-spacing: 0; }
+.dd-node-head .agent-tag { margin-left: auto; }
+.dd-node-head .dd-log-btn { margin-left: auto; }
+.dd-node-flag + .dd-log-btn { margin-left: 6px; }
+.dd-node-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.dd-node-origin { border-left: 3px solid var(--muted); }
+.dd-node-goal { border: 1px dashed var(--ic-deepdives); }
+.dd-node-goal .dd-node-kind { color: var(--ic-deepdives); }
+.dd-node-goal.is-complete { border: 1px solid var(--ok); border-left-width: 3px; }
+.dd-node-goal.is-complete .dd-node-kind,
+.dd-node-goal.is-complete .dd-node-flag { color: var(--ok); }
+
+.dd-node-intent { border-style: dashed; background: var(--panel-2); }
+.dd-node-intent.is-focused { border-color: var(--accent); }
+.dd-node-intent.is-explored { border-style: solid; }
+.dd-node-intent.is-dropped { opacity: 0.45; }
+.dd-node-intent.is-dropped .dd-node-text { text-decoration: line-through; }
+
+.dd-node-fact { border-left: 3px solid var(--ok); }
+.dd-node-fact.is-proof { border-color: var(--ok); }
+.dd-node-fact.is-proof .dd-node-flag { color: var(--ok); }
+.dd-node-fact.is-replaced { opacity: 0.5; border-left-color: var(--muted); }
+
+/* Edges: dashed into an intent (a step into the unknown), solid out of it. */
+.dd-edge { fill: none; stroke: var(--border-2); stroke-width: 1.5; }
+.dd-edge-spawns { stroke-dasharray: 4 4; }
+.dd-edge-yields { stroke: var(--muted); }
+.dd-edge-proves { stroke: var(--ok); stroke-width: 2; }
+.dd-edge.is-muted,
+.dd-edge-head.is-muted { opacity: 0.35; }
+.dd-edge-head { fill: var(--muted); }
+.dd-edge-head.is-proves { fill: var(--ok); }
+
+/* Big graphs: smaller nodes and two lines of text; hover shows the full text. */
+.dd-graph--dense .dd-graph-cols { gap: 20px; }
+.dd-graph--dense .dd-col { flex: 1 0 132px; max-width: 176px; gap: 8px; }
+.dd-graph--dense .dd-node { padding: 6px 8px; gap: 3px; font-size: 12px; }
+.dd-graph--dense .dd-node-text { -webkit-line-clamp: 2; }
+
+/* Hovering a node lights up its lineage and fades the rest. */
+.dd-node, .dd-edge, .dd-edge-head { transition: opacity 0.12s ease; }
+.dd-graph.is-tracing .dd-node:not(.is-lit),
+.dd-graph.is-tracing .dd-edge:not(.is-lit),
+.dd-graph.is-tracing .dd-edge-head:not(.is-lit) { opacity: 0.25; }
+.dd-graph.is-tracing .dd-edge.is-lit { stroke: var(--accent); }
+.dd-graph.is-tracing .dd-edge-proves.is-lit { stroke: var(--ok); }
+.dd-graph.is-tracing .dd-edge-head.is-lit:not(.is-proves) { fill: var(--accent); }
+
+/* Nodes the operator can act on (active deepdives). */
+.dd-node.is-actionable { cursor: pointer; }
+.dd-node.is-actionable:hover { border-color: var(--accent); }
+.dd-node.is-actionable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.dd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+.dd-actions-sep { flex: 1 1 auto; }
+.dd-actions .inline-form { display: flex; align-items: center; gap: 8px; margin: 0; }
+.dd-reason-form input[type=text] { width: 260px; max-width: 100%; }
+
+.dd-budget-form { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+/* Number fields look like the app's text fields (the global rule only covers text). */
+.deepdives-content input[type=number] {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.deepdives-content input[type=number]:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(28,156,236,0.18);
+}
+.dd-budget-form input[type=number] { width: 72px; padding: 4px 8px; }
+.dd-budget-field input[type=number] { width: 110px; }
+
+/* Dialogs */
+.dd-modal-sub { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.dd-field { display: flex; flex-direction: column; gap: 6px; }
+.dd-field-label { font-size: 13px; }
+.dd-pick summary { cursor: pointer; font-size: 13px; }
+.dd-pick[open] summary { margin-bottom: 6px; }
+.dd-pick-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-2);
+  padding: 4px;
+  transition: border-color 0.15s;
+}
+.dd-pick-list.is-invalid { border-color: var(--bad); }
+.dd-pick-item,
+.form .dd-pick-item {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.dd-pick-item:hover { background: var(--panel-2); }
+.dd-pick-item input { margin: 2px 0 0; flex: 0 0 auto; }
+.dd-pick-item code { font-size: 12px; overflow-wrap: anywhere; }
+.dd-pick-text { color: var(--text); overflow-wrap: anywhere; }
+.dd-pick-empty { padding: 6px 8px; }
+.dd-modal .endpoint-modal { max-width: 560px; }
+.dd-modal .endpoint-modal-form select { width: 100%; }
+.dd-modal-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.dd-modal-foot form { margin: 0; }
+.dd-modal-foot form[hidden] { display: none; }

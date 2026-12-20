@@ -22,9 +22,9 @@ ENDPOINTS_TOKEN = "{{ENDPOINTS}}"
 # identity is needed, how to persist it, and the subagent variant. Kept as a
 # constant (not a template file) because it is short and self-contained.
 _AGENT_ID_HELP = """\
-# Your ShiftGrid agent identity
+# Your shiftGRID agent identity
 
-ShiftGrid is worked **concurrently** — a lead AI, its subagents, and the human
+shiftGRID is worked **concurrently** — a lead AI, its subagents, and the human
 operator all act on one shared project. So every request must say *who* is
 acting, so work can be claimed (avoiding two agents on the same thing) and
 attributed once done.

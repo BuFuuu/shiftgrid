@@ -324,6 +324,10 @@ RESOURCES: dict[str, Any] = {
         "endpoint_testing_focused": "/api/v1/workflow/endpoint-testing/focused",
         "endpoint_testing_status": "/api/v1/workflow/endpoint-testing/status",
     },
+    "work": {
+        "get": "/api/v1/work",
+        "all": "/api/v1/work/all",
+    },
     "checklist": {
         "all": "/api/v1/checklist",
         "categories": "/api/v1/checklist/categories",
@@ -349,6 +353,24 @@ RESOURCES: dict[str, Any] = {
         "feature_group": "/api/v1/endpoint/{endpoint_id}/feature-group",
     },
     "feature_groups": "/api/v1/feature-groups",
+    "deepdives": {
+        "all": "/api/v1/deepdives",
+        "create": "/api/v1/deepdives",
+        "suggest": "/api/v1/deepdives/suggest",
+    },
+    "deepdive": {
+        "get": "/api/v1/deepdive/{deepdive_id}",
+        "accept": "/api/v1/deepdive/{deepdive_id}/accept",
+        "dismiss": "/api/v1/deepdive/{deepdive_id}/dismiss",
+        "abandon": "/api/v1/deepdive/{deepdive_id}/abandon",
+        "max_intents": "/api/v1/deepdive/{deepdive_id}/max-intents",
+        "reason_focus": "/api/v1/deepdive/{deepdive_id}/reason/focus",
+        "reason": "/api/v1/deepdive/{deepdive_id}/reason",
+        "reason_release": "/api/v1/deepdive/{deepdive_id}/reason/release",
+        "intent_focus": "/api/v1/deepdive/{deepdive_id}/intent/{intent_id}/focus",
+        "intent_unfocus": "/api/v1/deepdive/{deepdive_id}/intent/{intent_id}/unfocus",
+        "fact": "/api/v1/deepdive/{deepdive_id}/intent/{intent_id}/fact",
+    },
     "findings": "/api/v1/findings",
     "finding": {
         "get": "/api/v1/finding/{finding_id}",

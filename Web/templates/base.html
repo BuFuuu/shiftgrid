@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block full_title %}{% block title %}Home{% endblock %} - ShiftGrid{% endblock %}</title>
+  <title>{% block full_title %}{% block title %}Home{% endblock %} - shiftGRID{% endblock %}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-ot.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='step-fsm-fork-5') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='deepdives-8') }}">
   <script>
     (function () {
       const stored = localStorage.getItem('pg-theme');
@@ -17,11 +17,11 @@
 </head>
 <body>
   <div class="brand">
-    <a href="/" class="brand-link" aria-label="ShiftGrid home">
+    <a href="/" class="brand-link" aria-label="shiftGRID home">
       {# Inline logo so the lone blue tile (#sg-blue) is its own clickable element:
          clicking it plays the lift animation then goes home; clicking anywhere else
          on the logo goes home immediately. Animation lives in style.css. #}
-      <svg class="brand-logo" viewBox="0 0 595.28 595.28" role="img" aria-label="ShiftGrid" xmlns="http://www.w3.org/2000/svg">
+      <svg class="brand-logo" viewBox="0 0 595.28 595.28" role="img" aria-label="shiftGRID" xmlns="http://www.w3.org/2000/svg">
         <rect x="109.304" y="145.083" transform="matrix(0.9649 -0.2626 0.2626 0.9649 -44.4363 47.1066)" fill="#575756" width="89.474" height="89.475"/>
         <rect x="217.212" y="115.723" transform="matrix(0.9649 -0.2626 0.2626 0.9649 -32.94 74.407)" fill="#575756" width="89.474" height="89.473"/>
         <rect x="137.419" y="248.417" transform="matrix(0.9649 -0.2625 0.2625 0.9649 -70.5702 58.1024)" fill="#575756" width="89.475" height="89.471"/>

@@ -371,6 +371,55 @@ class NowResponse(BaseModel):
     next: NextAction
 
 
+class WorkFocusCall(BaseModel):
+    """The call that claims (focuses) a work item."""
+
+    method: str
+    path: str
+    example_body: dict[str, Any] | None = None
+
+
+class WorkItem(BaseModel):
+    """One open item an agent could pick up. Taking it = making the `focus` call;
+    there is no separate claim. Focus is advisory, so items another agent holds
+    are still listed, with `focused_by`."""
+
+    kind: Literal["step", "global_check", "endpoint", "deepdive_reason", "intent"]
+    id: str = Field(description="Step id, check id, endpoint id, deepdive id (reason) or intent id.")
+    deepdive_id: str | None = Field(None, description="For deepdive_reason and intent items: the deepdive.")
+    title: str
+    phase_id: str | None = Field(None, description="The workflow phase this work belongs to.")
+    phase_name: str | None = None
+    phase_status: Literal["current", "not_started", "done", "reopened"] | None = Field(
+        None, description="Where that phase sits relative to the workflow's current phase."
+    )
+    status: str
+    focused_by: dict[str, Any] | None = Field(None, description="Who holds it right now, if anyone.")
+    mine: bool = Field(False, description="True when you are the one holding it.")
+    can_focus: bool = Field(
+        description="False when shiftGRID would refuse the focus call right now (see `note`)."
+    )
+    can_finish_now: bool = Field(
+        True, description="False when it can be taken but not completed yet (e.g. other work must land first)."
+    )
+    recommended: bool = Field(
+        False, description="True for what the workflow's resolver points at right now (same as /workflow/now)."
+    )
+    note: str = Field("", description="Why it can't be focused or finished, who holds it, or that its phase isn't current.")
+    focus: WorkFocusCall
+
+
+class WorkResponse(BaseModel):
+    workflow_id: str
+    current_phase_id: str
+    all_phases: bool = Field(description="False for GET /work, True for GET /work/all.")
+    counts: dict[str, int] = Field(description="Items per kind.")
+    focusable: int = Field(description="Items with can_focus=true that nobody holds yet.")
+    items: list[WorkItem] = Field(description="Ready work first: recommended, then other ready items, then the rest.")
+    next_step: NextStepView
+    next: NextAction = Field(description="Same hint as /workflow/now — e.g. advance, or wait for the operator.")
+
+
 class WorkflowStepsResponse(BaseModel):
     workflow_id: str
     steps: list[StepRef]

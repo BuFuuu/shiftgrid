@@ -40,7 +40,7 @@ def main(argv=None) -> None:
     """Entry point for `python app.py` and the installed `shiftgrid` command."""
     parser = argparse.ArgumentParser(
         prog="shiftgrid",
-        description="ShiftGrid: a prompt engine for agentic pentesting with human oversight. "
+        description="shiftGRID: a prompt engine for agentic pentesting with human oversight. "
                     "Starts the web UI and the agent API.",
         epilog=_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,

@@ -42,7 +42,7 @@ def startup_banner(edition: str = "") -> None:
     scope over the API."""
     bar = "=" * 62
     print(f"\n\n{bar}")
-    print(f"  ShiftGrid{f'  --  {edition}' if edition else ''}")
+    print(f"  shiftGRID{f'  --  {edition}' if edition else ''}")
     if admin_agents_enabled():
         red, reset = "\033[1;31m", "\033[0m"
         print(f"{red}  !!!  ADMIN AGENTS ENABLED  !!!{reset}")

@@ -29,6 +29,8 @@ from .credentials import CredentialsMixin
 from .endpoints import EndpointsMixin
 from .checks import ChecksMixin
 from .workflow import WorkflowMixin
+from .work import WorkMixin
+from .deepdive import DeepdivesMixin
 from .findings import FindingsMixin
 
 
@@ -38,6 +40,8 @@ class Project(
     EndpointsMixin,
     ChecksMixin,
     WorkflowMixin,
+    WorkMixin,
+    DeepdivesMixin,
     FindingsMixin,
     ProjectBase,
 ):

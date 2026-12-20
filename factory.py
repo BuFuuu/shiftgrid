@@ -20,7 +20,7 @@ from Web import web_bp
 
 
 API_DESCRIPTION = """
-ShiftGrid is a workflow/checklist-driven pentest project runner.
+shiftGRID is a workflow/checklist-driven pentest project runner.
 """
 
 
@@ -62,13 +62,38 @@ def _quiet_log_config() -> dict:
     return config
 
 
+class _OneRequestAtATime:
+    """Pure-ASGI middleware: handle one HTTP request at a time across the agent
+    API and the operator UI. Both share one in-memory project, and sync routes
+    run on a thread pool, so without this, concurrent agents mutate the same
+    dicts and write the same JSON files at once (lost updates, check-then-act
+    races on focus, and failed saves). Requests are short, so serializing them
+    costs nothing noticeable. Both servers run on one event loop (see run()),
+    so one asyncio.Lock, created lazily inside that loop, covers both."""
+
+    def __init__(self, app, gate: dict):
+        self.app = app
+        self.gate = gate
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        lock = self.gate.get("lock")
+        if lock is None:
+            import asyncio
+            lock = self.gate["lock"] = asyncio.Lock()
+        async with lock:
+            await self.app(scope, receive, send)
+
+
 def _build_api(service: ProjectService, extra_api_routers=(), help_template=None) -> FastAPI:
     """The agent API (/api/v1) as a FastAPI app. Built twice — operator base and
     the standalone agent server — sharing one `service`.
 
     help_template: body for GET /api/v1/help; None -> built-in default (Api/help.md)."""
     api = FastAPI(
-        title="ShiftGrid API",
+        title="shiftGRID API",
         description=API_DESCRIPTION,
         version="0.1.0",
         openapi_url="/api/v1/openapi.json",
@@ -234,6 +259,10 @@ def create_app(
     operator_app.state.service = service
     operator_app.state.api_app = api_app
     operator_app.mount("/", WSGIMiddleware(flask_app))
+    # One gate shared by both apps: UI and API requests never interleave.
+    gate: dict = {}
+    api_app.add_middleware(_OneRequestAtATime, gate=gate)
+    operator_app.add_middleware(_OneRequestAtATime, gate=gate)
     return operator_app
 
 

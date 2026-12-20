@@ -17,6 +17,7 @@ class JsonProjectRepository:
         workflow.json   -> workflow_steps, workflow_phases, current_phase
         checklist.json  -> checklist
         endpoints.json  -> endpoints, feature_groups
+        deepdives.json  -> deepdives
         notes.json      -> notes
         findings.json   -> findings
         project.json    -> everything else (scope, credentials, config, ...)
@@ -33,6 +34,7 @@ class JsonProjectRepository:
         "workflow.json": ("workflow_steps", "workflow_phases", "current_phase"),
         "checklist.json": ("checklist",),
         "endpoints.json": ("endpoints", "feature_groups"),
+        "deepdives.json": ("deepdives",),
         "notes.json": ("notes",),
         "findings.json": ("findings",),
     }

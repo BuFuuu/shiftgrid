@@ -30,7 +30,7 @@ _TRUTHY = {"1", "true", "yes", "on"}
 
 def admin_agents_enabled() -> bool:
     """True when the deployment opted into agent-driven project management by
-    starting ShiftGrid with ALLOW_ADMIN_AGENTS=true (set in the environment
+    starting shiftGRID with ALLOW_ADMIN_AGENTS=true (set in the environment
     before `python app.py`). Default is off."""
     return os.environ.get("ALLOW_ADMIN_AGENTS", "").strip().lower() in _TRUTHY
 
@@ -48,7 +48,7 @@ def require_admin_agents() -> None:
                     "including setting scope) is disabled on this deployment. By default "
                     "only the human operator creates projects and sets scope, via the Web "
                     "UI. To let admin agents do this over the API, the operator must start "
-                    "ShiftGrid with the environment variable ALLOW_ADMIN_AGENTS=true."
+                    "shiftGRID with the environment variable ALLOW_ADMIN_AGENTS=true."
                 ),
             },
         )
@@ -132,7 +132,7 @@ def _summary(project) -> ProjectSummary:
 
 @router.get("/projects", response_model=ProjectsListResponse)
 def list_projects(service: ProjectService = Depends(get_service)):
-    """List every project ShiftGrid can see (loaded first). Use the `id` or
+    """List every project shiftGRID can see (loaded first). Use the `id` or
     `path` of one with POST /projects/switch to load it."""
     return ProjectsListResponse(projects=service.list_projects())
 

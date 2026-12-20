@@ -1,0 +1,311 @@
+{% extends "project_base.html" %}
+{% block title %}Deepdives - {{ project.name }}{% endblock %}
+{% block content_class %}deepdives-content{% endblock %}
+{% block page_subtitle %}<span class="page-header-subtitle">{{ project.deepdives | length }} total</span>{% endblock %}
+{% block content %}
+
+{% macro status_icon(s) -%}
+{% if s == 'suggested' %}
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>
+{% elif s == 'active' %}
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/></svg>
+{% elif s == 'complete' %}
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><polyline points="8.5 12.3 11 14.8 15.5 9.5"/></svg>
+{% elif s == 'abandoned' %}
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><line x1="6.2" y1="6.2" x2="17.8" y2="17.8"/></svg>
+{% else %}
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+{% endif %}
+{%- endmacro %}
+
+{% macro endpoint_pick() -%}
+{% if project.endpoints %}
+<details class="dd-pick">
+  <summary>Endpoints <span class="muted small">(optional)</span></summary>
+  <div class="dd-pick-list">
+    {% for e in project.endpoints %}
+      <label class="dd-pick-item"><input type="checkbox" name="endpoint_ids" value="{{ e.id }}"><code>{{ e.name }}</code></label>
+    {% endfor %}
+  </div>
+</details>
+{% endif %}
+{%- endmacro %}
+
+{% macro who(agent) -%}{{ agent.alias if agent and agent.alias else 'unknown' }}{%- endmacro %}
+
+<div class="floating-advance">
+  <button type="button" class="btn primary" id="add-deepdive-btn">+ New deepdive</button>
+</div>
+
+<div class="endpoint-modal-backdrop" id="add-deepdive-modal" hidden>
+  <div class="endpoint-modal" role="dialog" aria-modal="true" aria-labelledby="add-deepdive-title">
+    <div class="endpoint-modal-head">
+      <h2 id="add-deepdive-title">New deepdive</h2>
+      <button type="button" class="endpoint-modal-close" id="add-deepdive-close" aria-label="Close">&times;</button>
+    </div>
+    <form method="post" action="{{ url_for('web.add_deepdive') }}" class="form endpoint-modal-form">
+      <label><span>Title</span><input type="text" name="title" required placeholder="e.g. SQL injection to admin login"></label>
+      <label><span>Goal</span><textarea name="goal" rows="3" required placeholder="What reaching the end means, concretely enough to prove with facts."></textarea></label>
+      <label><span>Origin</span><textarea name="origin" rows="3" placeholder="Where we start: what is already known (a finding, a check result...)."></textarea></label>
+      <label class="dd-budget-field"><span>Intent budget</span><input type="number" name="max_intents" value="25" min="1" max="100" required></label>
+      {{ endpoint_pick() }}
+      <div class="actions"><button class="btn primary" type="submit">Start deepdive</button></div>
+    </form>
+  </div>
+</div>
+
+{% if not items %}
+<section class="panel findings-empty-panel">
+  <div class="findings-empty">
+    <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true" opacity="0.5"><circle cx="5.5" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 9l3 3-3 3-3-3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="18.5" cy="18.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M7.3 7.3l3.1 3.1M13.6 13.6l3.1 3.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+    <h2>No deepdives yet</h2>
+  </div>
+</section>
+{% else %}
+<div class="checklist-toolbar deepdives-toolbar">
+  <div class="check-filter-stats endpoint-filter-stats" aria-label="Filter by status">
+    {% for s in ['suggested', 'active', 'complete', 'abandoned', 'dismissed'] %}
+      <div class="check-filter-stat f-{{ s }}" data-status="{{ s }}" role="button" tabindex="0" aria-pressed="false" title="Show only {{ s }} deepdives">
+        <div class="check-filter-stat-icon">{{ status_icon(s) }}</div>
+        <div class="check-filter-stat-num">{{ items | selectattr('dd.status', 'equalto', s) | list | length }}</div>
+        <div class="check-filter-stat-label">{{ s }}</div>
+      </div>
+    {% endfor %}
+  </div>
+  <span class="checklist-action-sep" aria-hidden="true"></span>
+  <div class="check-action-stats">
+    {{ list_search_toggle('deepdives-search') }}
+  </div>
+  {{ list_search_bar('deepdives-search', '.deepdive-card', placeholder='Search deepdives, intents, facts…') }}
+</div>
+
+<div class="deepdive-list">
+{% for entry in items %}
+  {% set dd = entry.dd %}
+  {% set sm = entry.summary %}
+  {% set open_count = sm.intents.open + sm.intents.focused %}
+  <details id="deepdive-{{ dd.id }}" class="endpoint-card deepdive-card dd-status-{{ dd.status }}" data-status="{{ dd.status }}">
+    <summary>
+      <div class="endpoint-summary-main">
+        <span class="endpoint-title"><span class="ep-name">{{ dd.title }}</span></span>
+      </div>
+      <div class="endpoint-summary-meta">
+        <span class="pill dd-status-pill dd-status-pill-{{ dd.status }}">{{ dd.status }}</span>
+        {% if sm.needs_reasoning and not sm.reason_focused_by %}<span class="pill dd-reason-pill" data-tooltip="New facts arrived since the last reasoning">needs reasoning</span>{% endif %}
+        {% if sm.reason_focused_by %}<span class="agent-tag agent-tag--focused" data-tooltip="Reasoning: {{ who(sm.reason_focused_by) }} (id {{ sm.reason_focused_by.id }})"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>{{ who(sm.reason_focused_by) }}</span>{% endif %}
+        {% if dd.status in ('complete', 'abandoned', 'dismissed') and dd.closed_at %}
+          <span class="done-at-stamp" title="{{ dd.status | capitalize }}">
+            <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+            <span>{{ dd.closed_at | fmt_dt }}</span>
+          </span>
+        {% endif %}
+        {% if dd.status in ('suggested', 'dismissed') %}
+          <span class="muted small">suggested by {{ who(dd.created_by) }}</span>
+        {% elif dd.status == 'active' %}
+          <span class="muted small">{{ open_count }} open · {{ sm.fact_count }} fact{{ '' if sm.fact_count == 1 else 's' }}</span>
+        {% else %}
+          <span class="muted small">{{ sm.fact_count }} fact{{ '' if sm.fact_count == 1 else 's' }}</span>
+        {% endif %}
+      </div>
+    </summary>
+    <div class="endpoint-details deepdive-details">
+      <dl class="dd-meta">
+        <dt>Goal</dt><dd>{{ dd.goal }}</dd>
+        {% if dd.origin %}<dt>Origin</dt><dd>{{ dd.origin }}</dd>{% endif %}
+        {% if dd.why %}<dt>Why</dt><dd>{{ dd.why }}</dd>{% endif %}
+        {% if dd.plan %}<dt>Plan</dt><dd class="dd-plan">{{ dd.plan }}</dd>{% endif %}
+        {% if dd.outcome %}<dt>{{ 'Outcome' if dd.status == 'complete' else 'Reason' }}</dt><dd>{{ dd.outcome }}</dd>{% endif %}
+        {% if dd.endpoint_ids %}
+          <dt>Endpoints</dt>
+          <dd class="dd-endpoints">{% for eid in dd.endpoint_ids %}<code>{{ endpoint_names.get(eid, eid) }}</code>{% endfor %}</dd>
+        {% endif %}
+        {% if dd.status in ('suggested', 'active') %}
+          <dt>Intents</dt>
+          <dd>
+            <form method="post" action="{{ url_for('web.set_deepdive_max_intents', deepdive_id=dd.id) }}" class="dd-budget-form">
+              <span>{{ sm.intent_count }} of</span>
+              <input type="number" name="max_intents" value="{{ dd.max_intents }}" min="{{ [sm.intent_count, 1] | max }}" max="100" aria-label="Intent budget">
+              <span>used</span>
+              <button class="btn small" type="submit">Set</button>
+            </form>
+          </dd>
+        {% elif dd.status != 'dismissed' %}
+          <dt>Intents</dt><dd>{{ sm.intent_count }} of {{ dd.max_intents }} used</dd>
+        {% endif %}
+      </dl>
+
+      {% set live = dd.status == 'active' %}
+      <script type="application/json" class="dd-data">{{ entry.data | tojson }}</script>
+      {% if dd.intents %}
+      {% set n_dropped = (dd.intents | selectattr('status', 'equalto', 'dropped') | list | length) + (dd.facts | selectattr('replaced_by') | list | length) %}
+      {% set n_unexplored = dd.intents | selectattr('status', 'in', ['open', 'focused']) | list | length %}
+      {% set alt_view = 'proof' if dd.status == 'complete' else ('open' if dd.status == 'active' and n_unexplored else '') %}
+      {% if alt_view or n_dropped or n_unexplored %}
+      <div class="dd-graph-bar" aria-label="Graph view">
+        {% if alt_view %}
+        <div class="dd-seg" role="group" aria-label="Show">
+          <button type="button" class="dd-seg-btn is-on" data-view="all" aria-pressed="true">All</button>
+          <button type="button" class="dd-seg-btn" data-view="{{ alt_view }}" aria-pressed="false"
+                  title="{{ 'Only the facts and intents that lead to the proof' if alt_view == 'proof' else 'Only the chains that lead to intents still being worked on' }}">{{ 'Path to goal' if alt_view == 'proof' else 'Open work' }}</button>
+        </div>
+        {% endif %}
+        {% if n_dropped %}<button type="button" class="dd-chip" data-hide="dropped" aria-pressed="false" title="Hide dropped intents and replaced facts">Hide dropped</button>{% endif %}
+        {% if n_unexplored %}<button type="button" class="dd-chip" data-hide="unexplored" aria-pressed="false" title="Hide intents that have no fact yet">Hide unexplored</button>{% endif %}
+      </div>
+      {% endif %}
+      <div class="dd-graph{% if entry.layout.dense %} dd-graph--dense{% endif %}{% if live %} is-live{% endif %}" aria-label="Deepdive graph">
+        <svg class="dd-graph-edges" aria-hidden="true"></svg>
+        <script type="application/json" class="dd-graph-data">{{ entry.layout.edges | tojson }}</script>
+        <div class="dd-graph-cols">
+          {% for col in entry.layout.columns %}
+          <div class="dd-col">
+            {% for node in col %}
+              {% set it = node.item %}
+              {% if node.type == 'origin' %}
+                <div class="dd-node dd-node-origin{% if live %} is-actionable{% endif %}" data-node="origin" data-act="intent"{% if dd.origin %} data-tooltip="{{ dd.origin }}"{% endif %}>
+                  <span class="dd-node-head"><span class="dd-node-kind">Origin</span></span>
+                  <span class="dd-node-text">{{ dd.origin or 'Start' }}</span>
+                </div>
+              {% elif node.type == 'goal' %}
+                <div class="dd-node dd-node-goal{% if dd.status == 'complete' %} is-complete{% endif %}{% if live and dd.facts %} is-actionable{% endif %}" data-node="goal" data-act="complete" data-tooltip="{{ dd.goal }}">
+                  <span class="dd-node-head"><span class="dd-node-kind">Goal</span>{% if dd.status == 'complete' %}<span class="dd-node-flag">proven</span>{% endif %}</span>
+                  <span class="dd-node-text">{{ dd.goal }}</span>
+                </div>
+              {% elif node.type == 'intent' %}
+                <div class="dd-node dd-node-intent is-{{ it.status }}{% if live and it.status in ('open', 'focused') %} is-actionable{% endif %}" data-node="{{ it.id }}" data-act="explore"
+                     data-tooltip="{{ it.title }}{% if it.status == 'focused' %} — exploring: {{ who(it.focused_by) }}{% elif it.status == 'explored' %} — explored by {{ who(it.explored_by) }}{% elif it.status == 'dropped' %} — dropped{% endif %}">
+                  <span class="dd-node-head">
+                    <span class="dd-node-id">{{ it.id }}</span>
+                    <span class="dd-node-kind">{{ 'bootstrap' if it.kind == 'bootstrap' else 'intent' }}</span>
+                    {% if it.status == 'focused' %}<span class="agent-tag agent-tag--focused">{{ who(it.focused_by) }}</span>{% elif it.status in ('open', 'dropped') %}<span class="dd-node-flag">{{ it.status }}</span>{% endif %}
+                  </span>
+                  <span class="dd-node-text">{{ it.title }}</span>
+                </div>
+              {% else %}
+                {% set proof = it.id in (dd.proof_fact_ids or []) %}
+                <div class="dd-node dd-node-fact{% if it.replaced_by %} is-replaced{% endif %}{% if proof %} is-proof{% endif %}{% if live and not it.replaced_by %} is-actionable{% endif %}" data-node="{{ it.id }}" data-act="intent"
+                     data-tooltip="{{ it.text }} — {{ who(it.created_by) }}">
+                  <span class="dd-node-head">
+                    <span class="dd-node-id">{{ it.id }}</span>
+                    <span class="dd-node-kind">fact</span>
+                    {% if it.replaced_by %}<span class="dd-node-flag">replaced by {{ it.replaced_by }}</span>{% elif proof %}<span class="dd-node-flag">proof</span>{% endif %}
+                    {% if it.command_log %}
+                      <button type="button" class="step-log-btn dd-log-btn" data-log-key="dd/{{ dd.id }}/{{ it.id }}" data-step-title="{{ it.id }} · {{ dd.title }}" data-empty="false" aria-label="Show command log" title="{{ it.command_log | length }} command{{ '' if it.command_log | length == 1 else 's' }} run for this fact">log<span class="step-log-count">{{ it.command_log | length }}</span></button>
+                    {% endif %}
+                  </span>
+                  <span class="dd-node-text">{{ it.text }}</span>
+                </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if dd.status == 'suggested' %}
+        <div class="dd-actions">
+          <form method="post" action="{{ url_for('web.accept_deepdive', deepdive_id=dd.id) }}" class="inline-form">
+            <button class="btn primary small" type="submit">Accept</button>
+          </form>
+          <form method="post" action="{{ url_for('web.dismiss_deepdive', deepdive_id=dd.id) }}" class="inline-form dd-reason-form">
+            <input type="text" name="reason" required placeholder="Why dismiss it?" aria-label="Reason for dismissing">
+            <button class="btn small" type="submit">Dismiss</button>
+          </form>
+        </div>
+      {% elif dd.status == 'active' %}
+        <div class="dd-actions">
+          <button type="button" class="btn primary small" data-dd-action="intent">+ Intent</button>
+          {% if dd.facts %}<button type="button" class="btn small" data-dd-action="complete">Complete</button>{% endif %}
+          <button type="button" class="btn small" data-dd-action="plan">Plan</button>
+          {% if sm.reason_focused_by %}
+            <form method="post" action="{{ url_for('web.release_deepdive_reasoning', deepdive_id=dd.id) }}" class="inline-form">
+              <button class="btn small" type="submit" title="Give the Reason task back so another agent can take it">Release reasoning ({{ who(sm.reason_focused_by) }})</button>
+            </form>
+          {% endif %}
+          <span class="dd-actions-sep" aria-hidden="true"></span>
+          <form method="post" action="{{ url_for('web.abandon_deepdive', deepdive_id=dd.id) }}" class="inline-form dd-reason-form">
+            <input type="text" name="reason" required placeholder="Why abandon it?" aria-label="Reason for abandoning">
+            <button class="btn small" type="submit" onclick="return confirm('Abandon this deepdive? Open intents are dropped.');">Abandon</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+  </details>
+{% endfor %}
+</div>
+{# Shared dialogs for working a deepdive's graph; deepdives.js fills them from
+   the card's data and points the form at that deepdive. #}
+<div class="endpoint-modal-backdrop dd-modal" id="dd-intent-modal" hidden data-action="{{ url_for('web.add_deepdive_intent', deepdive_id='__D__') }}">
+  <div class="endpoint-modal" role="dialog" aria-modal="true" aria-labelledby="dd-intent-title">
+    <div class="endpoint-modal-head">
+      <h2 id="dd-intent-title">New intent</h2>
+      <button type="button" class="endpoint-modal-close" data-dd-close aria-label="Close">&times;</button>
+    </div>
+    <form method="post" class="form endpoint-modal-form">
+      <p class="dd-modal-sub muted small" data-dd-sub></p>
+      <label><span>Direction to explore</span><input type="text" name="title" required placeholder="e.g. Dump the admin password hash"></label>
+      <div class="dd-field"><span class="dd-field-label">Grows from <span class="muted small">(none = from the origin)</span></span><div class="dd-pick-list" data-dd-facts="from_facts"></div></div>
+      {{ endpoint_pick() }}
+      <div class="actions"><button class="btn primary" type="submit">Add intent</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="endpoint-modal-backdrop dd-modal" id="dd-explore-modal" hidden
+     data-action="{{ url_for('web.record_deepdive_fact', deepdive_id='__D__', intent_id='__I__') }}"
+     data-drop="{{ url_for('web.drop_deepdive_intent', deepdive_id='__D__', intent_id='__I__') }}"
+     data-release="{{ url_for('web.release_deepdive_intent', deepdive_id='__D__', intent_id='__I__') }}">
+  <div class="endpoint-modal" role="dialog" aria-modal="true" aria-labelledby="dd-explore-title">
+    <div class="endpoint-modal-head">
+      <h2 id="dd-explore-title">Intent</h2>
+      <button type="button" class="endpoint-modal-close" data-dd-close aria-label="Close">&times;</button>
+    </div>
+    <form method="post" class="form endpoint-modal-form" data-dd-main>
+      <p class="dd-modal-sub" data-dd-sub></p>
+      <label><span>What exploring it found</span><textarea name="text" rows="4" required placeholder="One confirmed observation."></textarea></label>
+      <label><span>Replaces <span class="muted small">(optional)</span></span><select name="replaces" data-dd-replaces><option value="">No earlier fact</option></select></label>
+      {{ endpoint_pick() }}
+      <div class="actions"><button class="btn primary" type="submit">Record fact</button></div>
+    </form>
+    <div class="dd-modal-foot">
+      <form method="post" data-dd-drop><button class="btn small" type="submit">Drop intent</button></form>
+      <form method="post" data-dd-release><button class="btn small" type="submit">Release</button></form>
+    </div>
+  </div>
+</div>
+
+<div class="endpoint-modal-backdrop dd-modal" id="dd-complete-modal" hidden data-action="{{ url_for('web.complete_deepdive', deepdive_id='__D__') }}">
+  <div class="endpoint-modal" role="dialog" aria-modal="true" aria-labelledby="dd-complete-title">
+    <div class="endpoint-modal-head">
+      <h2 id="dd-complete-title">Complete deepdive</h2>
+      <button type="button" class="endpoint-modal-close" data-dd-close aria-label="Close">&times;</button>
+    </div>
+    <form method="post" class="form endpoint-modal-form">
+      <p class="dd-modal-sub muted small" data-dd-sub></p>
+      <div class="dd-field"><span class="dd-field-label">Facts that prove the goal</span><div class="dd-pick-list" data-dd-facts="proof_fact_ids"></div></div>
+      <label><span>Outcome</span><textarea name="outcome" rows="3" required placeholder="What was proven, in a few sentences."></textarea></label>
+      <div class="actions"><button class="btn primary" type="submit">Complete</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="endpoint-modal-backdrop dd-modal" id="dd-plan-modal" hidden data-action="{{ url_for('web.set_deepdive_plan', deepdive_id='__D__') }}">
+  <div class="endpoint-modal" role="dialog" aria-modal="true" aria-labelledby="dd-plan-title">
+    <div class="endpoint-modal-head">
+      <h2 id="dd-plan-title">Plan</h2>
+      <button type="button" class="endpoint-modal-close" data-dd-close aria-label="Close">&times;</button>
+    </div>
+    <form method="post" class="form endpoint-modal-form">
+      <p class="dd-modal-sub muted small" data-dd-sub></p>
+      <label><span>Short plan <span class="muted small">(e.g. the steps of the chain)</span></span><textarea name="plan" rows="5"></textarea></label>
+      <div class="actions"><button class="btn primary" type="submit">Save plan</button></div>
+    </form>
+  </div>
+</div>
+
+{% include "_command_log_modal.html" %}
+{% endif %}
+
+<script src="{{ url_for('static', filename='deepdives.js', v='dd-6') }}"></script>
+{% endblock %}

@@ -637,7 +637,7 @@ class WorkflowMixin:
                     f"{counts['todo']} endpoint(s) still todo and {counts['focused']} still focused; "
                     "mark each one tested or out-of-scope before finishing this step"
                 ]
-        return []
+        return self.deepdive_step_blockers(phase_id, step_id)
 
     def validate_command_log(
         self, entries: list[dict], phase_id: str | None = None, step_id: str | None = None,
@@ -997,20 +997,24 @@ class WorkflowMixin:
                 raise ValueError(f"bad step status {status}")
             state["status"] = status
             if status == "focused" and agent is not None:
-                # One focused step per agent: claim a new one only after finishing
-                # or releasing the current one.
+                # You may hold several focused steps at once and work them in any
+                # order, but only within one phase at a time. Reject a claim only
+                # when you already hold a focused step in a *different* phase —
+                # finish or release that phase's steps before moving on.
                 held = next(
                     (okey for okey, ostate in self.workflow_steps.items()
                      if okey != key and isinstance(ostate, dict)
                      and ostate.get("status") in ("focused", "in_progress")
-                     and (ostate.get("focused_by") or {}).get("id") == agent.get("id")),
+                     and (ostate.get("focused_by") or {}).get("id") == agent.get("id")
+                     and okey.split("/", 1)[0] != phase_id),
                     None,
                 )
                 if held is not None:
                     raise WorkflowOrderError(
-                        f"you already have step {held} focused; complete it "
-                        f"(set its status done/skipped) or release it (PUT the step {{\"status\": \"pending\"}}) "
-                        f"before focusing another — one focused step per agent."
+                        f"you already have step {held} focused in another phase; "
+                        f"complete it (status done/skipped) or release it (PUT the step "
+                        f"{{\"status\": \"pending\"}}) before focusing a step in phase {phase_id} "
+                        f"— you work one phase at a time, but may focus several steps within it."
                     )
                 state["focused_by"] = agent
             # Setting a terminal status (done|skipped) IS the commit: there is no

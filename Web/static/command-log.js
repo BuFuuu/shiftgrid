@@ -359,8 +359,11 @@
     btn.textContent = opening ? 'hide script' : 'view script';
     if (!opening || box.getAttribute('data-loaded')) return;
     var sc = entry.script;
+    // Scripts logged inline (deepdive facts) carry their source; uploaded ones
+    // (workflow steps) are fetched by their hash.
+    var inline = sc.source && !sc.sha256 ? Promise.resolve(sc.source) : null;
     box.innerHTML = '<div class="muted small cl-src-loading">Loading…</div>';
-    var p = scriptCache[sc.sha256] || (scriptCache[sc.sha256] = fetch(scriptUrl(currentKey, sc.sha256))
+    var p = inline || scriptCache[sc.sha256] || (scriptCache[sc.sha256] = fetch(scriptUrl(currentKey, sc.sha256))
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }));
     p.then(function (text) {
       box.innerHTML = renderSource(text, sc);

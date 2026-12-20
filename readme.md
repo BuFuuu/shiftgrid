@@ -1,4 +1,4 @@
-# <img src="Web/static/logo-ot.png" alt="ShiftGrid" height="44" align="texttop"> &nbsp;shiftGRID
+# <img src="Web/static/logo-ot.png" alt="shiftGRID" height="44" align="texttop"> &nbsp;shiftGRID
 
 <p align="center">
   <a href="https://github.com/BuFuuu/shiftgrid/releases/latest"><img src="https://img.shields.io/github/v/release/BuFuuu/shiftgrid?label=release&color=2ea44f" alt="Latest release"></a>
@@ -9,12 +9,12 @@
   <a href="https://x.com/_shiftgrid"><img src="https://img.shields.io/badge/X-@_shiftgrid-black?logo=x" alt="X: @_shiftgrid"></a>
 </p>
 
-An open-source **prompt engine** for agentic pentesting with human oversight. You point your agent (or agents) at shiftGrid's API and from there it knows the scope, follows the prompts and works through the checklists. 
-Test observations, notes.md and a findings list help keep track of all actions and provide transparency and traceability. At any point, you can switch agents or continue testing yourself. The shiftGrid is the extended context window. *(This text is typed by actual fingers)*
+An open-source **prompt engine** for agentic pentesting with human oversight. You point your agent (or agents) at shiftGRID's API and from there it knows the scope, follows the prompts and works through the checklists. 
+Test observations, notes.md and a findings list help keep track of all actions and provide transparency and traceability. At any point, you can switch agents or continue testing yourself. The shiftGRID is the extended context window. *(This text is typed by actual fingers)*
 
 <p align="center">
-  <a href="media/shiftgrid-film.mp4">
-    <img src="media/shiftgrid-film-preview.webp" width="800" alt="shiftGRID film: Shift the blue dot tests a website">
+  <a href="Media/shiftgrid-film.mp4">
+    <img src="Media/shiftgrid-film-preview.webp" width="800" alt="shiftGRID film: Shift the blue dot tests a website">
   </a>
 </p>
 
@@ -39,7 +39,7 @@ The tool is independent of the workflows, checklists, agents, and models you use
 
 # Installation
 
-ShiftGRID is a plain Python app: no database, no external services, just a few Python dependencies.
+shiftGRID is a plain Python app: no database, no external services, just a few Python dependencies.
 
 ```
 pipx install git+https://github.com/BuFuuu/shiftgrid
@@ -51,13 +51,15 @@ After start:
 
 Projects are stored in `~/shiftgrid-projects`.
 
+**Optional:** for a quicker start your agent can use a ready-made skill — `shiftgrid-agent` (it tests directly) or `shiftgrid-manager` (it delegates to subagents), both in the [`Skills/`](Skills) folder. Not required: pointing an agent at the API is enough.
+
 **From source:** clone the repo, run `pip install -r requirements.txt` in a venv, then `python app.py`.
 
 # Security model
 This is a local application bound to 127.0.0.1. One port is used for the API (agent access) and one port for the web UI (human operator access). Separation of agent and human operator privileges is enforced through the port. Human operator authentication is provided by the operating system. Do not expose these ports to the wider network.
 
-**Admin agents:** by default agents cannot create or switch projects or set scope, that stays with the human operator in the web UI. Starting ShiftGrid with `ALLOW_ADMIN_AGENTS=true` lets agents do this over the API (`/api/v1/projects`). That breaks the operator/agent separation above, so only enable it when you trust the agent with scope. The startup banner shows a red warning while it is on.
+**Admin agents:** by default agents cannot create or switch projects or set scope, that stays with the human operator in the web UI. Starting shiftGRID with `ALLOW_ADMIN_AGENTS=true` lets agents do this over the API (`/api/v1/projects`). That breaks the operator/agent separation above, so only enable it when you trust the agent with scope. The startup banner shows a red warning while it is on.
 
 # Technical details
 
-A screen recording of a real run, from the agent's terminal to the web UI: [technical-details.gif](media/technical-details.gif) · [ShiftGrid demo on X](https://x.com/_shiftgrid/status/2083610857854931267)
+A screen recording of a real run, from the agent's terminal to the web UI: [technical-details.gif](Media/technical-details.gif) · [shiftGRID demo on X](https://x.com/_shiftgrid/status/2083610857854931267)

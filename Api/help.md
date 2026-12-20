@@ -1,12 +1,18 @@
-# ShiftGrid API
+# shiftGRID API
 
-ShiftGrid is a workflow/checklist-driven pentest project runner. A human
+shiftGRID is a workflow/checklist-driven pentest project runner. A human
 operator owns scope via the Web UI; a pentester AI drives the test through the
 API.
 
 **It's a platform:** use the pieces in any order (the workflow order works best).
 
-**Identify yourself first.** ShiftGrid is worked concurrently, so every request
+**Skills (optional).** Two ready-made skills wrap this guide: `shiftgrid-agent`
+(you run the tools yourself) and `shiftgrid-manager` (you delegate the testing
+to subagents). Get them from
+https://github.com/BuFuuu/shiftgrid/tree/main/Skills — they are convenience
+wrappers, and everything they describe is here.
+
+**Identify yourself first.** shiftGRID is worked concurrently, so every request
 must carry `X-Agent-Id` and `X-Agent-Alias` headers (calls without them are
 rejected). `GET /api/v1/agent-id` mints an id. Do that before anything else.
 
@@ -18,12 +24,13 @@ free-testing, etc.; each phase has different steps.
 recommended next call (method + path) — e.g. `focus_step`, `work_next_check`,
 `finish_endpoint`. It's the quickest way to stay on the happy path.
 
-**Claim before you work (focus).** ShiftGrid is worked concurrently, so *before*
+**Claim before you work (focus).** shiftGRID is worked concurrently, so *before*
 you start on a step, global check, or endpoint, claim it by setting its status to
 `focused`. That records you as `focused_by`, so other agents (and the operator)
 see it's taken and don't duplicate your work — and the write-your-result calls
-are refused until it's claimed. You can hold one of each at a time; finish or
-release it (set it back to `pending`) before claiming another.
+are refused until it's claimed. You can focus several steps in the current phase
+and work them in any order (one phase at a time); for a global check or endpoint,
+hold one at a time. Finish or release it (set back to `pending`) before moving on.
 
 **Note-taking is often enforced.** Many projects set `notes_required=true` (new
 projects do by default). When it's on, every commit — a step's done/skipped, a
@@ -70,6 +77,19 @@ nothing to choose). Per step:
 6. When `phase_complete=true`: `POST /api/v1/workflow/advance`. (A multi-run
    phase resets its steps to pending and loops instead — the `next` hint shows
    `(run N/M)`.)
+
+# Asking for work
+
+`GET /api/v1/work` lists the open work the workflow wants done now: open steps
+of the current phase, open global checks in the checklist phase, open endpoints
+in the endpoint phase, and the work of active deepdives (any phase).
+`GET /api/v1/work/all` lists open work from every phase;
+items outside the current phase carry a `note`. Each item has a `focus` call —
+that's how you take it (there is no claim call). Prefer items with
+`can_focus=true` and no `focused_by`; `can_focus=false` means the focus would be
+refused right now (the `note` says why). The list is ordered for you: what you
+already hold, then what the workflow recommends, then other ready work. When
+nothing is left to take, follow `next` (advance, or wait for the operator).
 
 # Checklist
 
@@ -130,6 +150,37 @@ decided, every per-endpoint check non-pending, and endpoint observations.
    observation overwrite) asks you to resend with `base_observations` set to the
    current text — the refusal returns that text. (`unfocus` hands it back without
    finishing.)
+
+# Deepdives
+
+A deepdive follows one lead in depth (e.g. an attack chain): a graph from an
+**origin** (what is known) toward a **goal** (what to prove). **Intents** are
+directions to explore; each explored intent yields one **fact**. The work shows
+up in `GET /api/v1/work`:
+
+- **Explore** (`intent` items): `POST /api/v1/deepdive/{id}/intent/{intent_id}/focus`,
+  do the work, then `POST …/intent/{intent_id}/fact` with `text` (one confirmed
+  observation) and the `command_log`. Exactly one fact per intent.
+- **Reason** (`deepdive_reason` items): `POST /api/v1/deepdive/{id}/reason/focus`
+  (one agent at a time), read `GET /api/v1/deepdive/{id}`, then
+  `POST /api/v1/deepdive/{id}/reason` with new `intents` (each `from_facts`), the
+  `plan`, intents to drop, or `complete` with the `proof_fact_ids`.
+
+Example (origin: SQLi in /login, goal: log in as admin):
+
+```
+i1 bootstrap: try the goal directly     -> f1 MySQL; users(email, pw_hash, role)
+reason: i2 dump admin hash (from f1), i3 abuse password reset (from f1)
+i2 -> f2 bcrypt, not crackable          i3 -> f3 reset tokens are time-based
+reason: i4 reset admin with a predicted token (from f3)
+i4 -> f4 logged in as admin             reason: complete, proof_fact_ids [f4]
+```
+
+Found a lead worth a deepdive while doing other work? Suggest it:
+`POST /api/v1/deepdives/suggest` (title, goal, why). The planner or operator
+decides. Facts are never edited: to correct one, record a new fact with
+`replaces`. A deepdive has an intent budget (`max_intents`, default 25, set at
+creation; `PUT /api/v1/deepdive/{id}/max-intents` raises it).
 
 # Notes
 

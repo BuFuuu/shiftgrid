@@ -9,7 +9,7 @@
   <a href="https://x.com/_shiftgrid"><img src="https://img.shields.io/badge/X-@_shiftgrid-black?logo=x" alt="X: @_shiftgrid"></a>
 </p>
 
-An open-source **prompt engine** for agentic pentesting with human oversight. You point your agent (or agents) at shiftGRID's API and from there it knows the scope, follows the prompts and works through the checklists. 
+An open-source **harness** for agentic pentesting with human oversight. You point your agent (or agents) at shiftGRID's API and from there it knows the scope, follows the prompts and works through the checklists. 
 Test observations, notes.md and a findings list help keep track of all actions and provide transparency and traceability. At any point, you can switch agents or continue testing yourself. The shiftGRID is the extended context window. *(This text is typed by actual fingers)*
 
 <p align="center">
@@ -17,25 +17,6 @@ Test observations, notes.md and a findings list help keep track of all actions a
     <img src="Media/shiftgrid-film-preview.webp" width="800" alt="shiftGRID film: Shift the blue dot tests a website">
   </a>
 </p>
-
-**Ideas behind this project:**
-- like humans, agents need structure to get stuff done
-- prompt engine = simple workflow.json (easy to modify)
-- observations preserve knowledge without bloating agent context windows
-- deep dive testing where it matters
-- false positives prevention through evidence checking
-- API for Agents : Web UI for humans -> same backend
-- shows the agents work process live
-- notes page contain the holistic view so agents stay focused
-- simple to extend with other agents (scope control agent or reporter agent)
-- checklists prevent missed tests, endpoint lists prevent missed scope
-- professional workflows and checklists, refined over years of real testing
-
-**All in all it comes down to:**
-- LLM token stream (thinking) -> ChatGPT (talking) -> Claude Code agent (acting) -> Workflows (working)
-- context window (short-term mem) -> notes page (project-wide mem) -> observations (detailed, long-term mem)
-
-The tool is independent of the workflows, checklists, agents, and models you use. As a result, a simple workflow using a low-cost model can produce dramatically different output from a more detailed workflow using premium models running concurrently.
 
 # Installation
 
@@ -54,6 +35,26 @@ Projects are stored in `~/shiftgrid-projects`.
 **Optional:** for a quicker start your agent can use a ready-made skill — `shiftgrid-agent` (it tests directly) or `shiftgrid-manager` (it delegates to subagents), both in the [`Skills/`](Skills) folder. Not required: pointing an agent at the API is enough.
 
 **From source:** clone the repo, run `pip install -r requirements.txt` in a venv, then `python app.py`.
+
+# Ideas behind this project
+
+- like humans, agents need structure to get stuff done
+- prompt engine = simple workflow.json (easy to modify)
+- observations preserve knowledge without bloating agent context windows
+- deep dive testing where it matters
+- false positives prevention through evidence checking
+- API for Agents : Web UI for humans -> same backend
+- shows the agents work process live
+- notes page contain the holistic view so agents stay focused
+- simple to extend with other agents (scope control agent or reporter agent)
+- checklists prevent missed tests, endpoint lists prevent missed scope
+- professional workflows and checklists, refined over years of real testing
+
+**All in all it comes down to:**
+- LLM token stream (thinking) -> ChatGPT (talking) -> Claude Code agent (acting) -> Workflows (working)
+- context window (short-term mem) -> notes page (project-wide mem) -> observations (detailed, long-term mem)
+
+The tool is independent of the workflows, checklists, agents, and models you use. As a result, a simple workflow using a low-cost model can produce dramatically different output from a more detailed workflow using premium models running concurrently.
 
 # Security model
 This is a local application bound to 127.0.0.1. One port is used for the API (agent access) and one port for the web UI (human operator access). Separation of agent and human operator privileges is enforced through the port. Human operator authentication is provided by the operating system. Do not expose these ports to the wider network.

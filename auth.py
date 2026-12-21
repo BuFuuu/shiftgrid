@@ -39,6 +39,7 @@ import ipaddress
 import json
 import os
 import secrets
+import string
 import time
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs
@@ -114,8 +115,8 @@ class AuthConfig:
         --require-auth is set."""
         if is_local_host(host) and not auth_forced():
             return None
-        password = _secret_from_env("SHIFTGRID_PASSWORD") or secrets.token_urlsafe(18)
-        api_token = _secret_from_env("SHIFTGRID_API_TOKEN") or secrets.token_urlsafe(32)
+        password = _secret_from_env("SHIFTGRID_PASSWORD") or _random_secret(24)
+        api_token = _secret_from_env("SHIFTGRID_API_TOKEN") or _random_secret(43)
         if hmac.compare_digest(password.encode(), api_token.encode()):
             raise SystemExit("SHIFTGRID_PASSWORD and SHIFTGRID_API_TOKEN must differ.")
         return cls(password, api_token)
@@ -214,6 +215,15 @@ def local_banner(host: str) -> str:
         f"  connect. Start with --require-auth to enforce them anyway.\n"
         f"{green}{bar}{reset}\n"
     )
+
+
+_SECRET_ALPHABET = string.ascii_letters + string.digits
+
+
+def _random_secret(length: int) -> str:
+    """Letters and digits only, so a double click in the console selects the
+    whole value. 24 characters are about 143 bits, 43 about 256."""
+    return "".join(secrets.choice(_SECRET_ALPHABET) for _ in range(length))
 
 
 def _secret_from_env(name: str) -> str | None:

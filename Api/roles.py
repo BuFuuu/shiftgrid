@@ -11,7 +11,7 @@ The split is one table, ROLE_OF_CALL: (method, path) -> the only role that may
 make the call. Calls not in the table are open to both roles (every read,
 /work, notes, findings, adding an endpoint, creating feature groups and
 putting endpoints in them, suggesting a deepdive, and workflow steps). On a step, a planner may not send a command_log (see
-check_step_command_log); attaching raw captures and scripts is worker work.
+check_step_command_log); attaching raw captures, scripts and artifacts is worker work.
 PUT /endpoint/{id} is open too, but its status moves follow the dedicated
 calls (see endpoint_status_owner).
 
@@ -65,6 +65,8 @@ ROLE_OF_CALL: dict[tuple[str, str], str] = {
     ("POST", f"{_P}/workflow/phases/{{phase_id}}/steps/{{step_id}}/raw-captures"): "worker",
     ("POST", f"{_P}/workflow/phases/{{phase_id}}/steps/{{step_id}}/scripts"): "worker",
     ("POST", f"{_P}/finding/{{finding_id}}/raw-captures"): "worker",
+    ("POST", f"{_P}/check/{{check_id}}/artifacts"): "worker",
+    ("POST", f"{_P}/finding/{{finding_id}}/artifacts"): "worker",
 }
 
 _WHAT = {"planner": "planner work (planning and deciding)", "worker": "worker work (testing)"}

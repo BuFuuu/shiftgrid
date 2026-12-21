@@ -30,7 +30,7 @@
     {% if r.evidence %}
       <div class="muted small evidence-list">
         {% for e in r.evidence %}
-          <a class="pill" href="{{ url_for('web.download_check_evidence', check_id=item.id, evidence_id=e.id) }}{% if endpoint_id %}?endpoint_id={{ endpoint_id }}{% endif %}">{{ e.name }} ({{ e.size }}B)</a>
+          <a class="pill{% if (e.source_type or '') == 'artifact' %} evidence-artifact{% endif %}" title="{% if (e.source_type or '') == 'artifact' %}Authored by the agent{% else %}Captured 3rd-party evidence{% endif %}" href="{{ url_for('web.download_check_evidence', check_id=item.id, evidence_id=e.id) }}{% if endpoint_id %}?endpoint_id={{ endpoint_id }}{% endif %}">{{ e.name }} ({{ e.size }}B){% if (e.source_type or '') == 'artifact' %} · authored{% endif %}</a>
         {% endfor %}
       </div>
     {% endif %}

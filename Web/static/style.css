@@ -4626,3 +4626,9 @@ details.endpoint-card.deepdive-card {
 .bg-modal-error { margin: 0; color: var(--sp-red); }
 .bg-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .bg-browse { cursor: pointer; margin: 0; }
+
+/* Author-created evidence (PoCs, exploit scripts, write-ups uploaded to
+   .../artifacts) is kept visually distinct from captured 3rd-party bytes, so a
+   reader can tell at a glance what a tool produced from what the agent wrote. */
+.evidence-artifact { border-style: dashed !important; opacity: 0.92; }
+a.pill.evidence-artifact { font-style: italic; }

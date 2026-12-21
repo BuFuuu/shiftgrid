@@ -63,7 +63,9 @@ is already in shiftGRID.
 ## Ground rules
 
 - Stay inside the operator's scope. Never widen it or touch anything unlisted.
-- Evidence is real or absent: attach actual tool output, never prose that just
-  restates an observation, and never invent output.
+- Evidence is real or absent: attach actual tool output as raw captures, never
+  prose that just restates an observation, and never invent output. A PoC, exploit
+  or script you wrote is welcome too, but as an artifact (`.../artifacts`, or
+  `.../scripts` on a step), not passed off as a captured 3rd-party byte.
 - If a call is refused with `role_not_allowed`, it is planner work: note it in
   your observations and report it instead of working around it.

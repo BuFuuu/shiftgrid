@@ -17,7 +17,7 @@ BASE_OBSERVATIONS_DESC = (
     "observation, when only changing status, or when re-sending the identical text."
 )
 EvidenceSourceType = Literal[
-    "tool_output", "screenshot", "log", "raw_response", "config", "file_content", "other"
+    "tool_output", "screenshot", "log", "raw_response", "config", "file_content", "artifact", "other"
 ]
 
 
@@ -673,33 +673,20 @@ class EndpointRunsResponse(BaseModel):
 
 
 _AGENT_COMPOSED_DESC = (
-    "Default true (the rejecting state). You MUST explicitly set this to false to "
-    "upload — and only if every single byte in the payload was produced by a 3rd-party "
-    "(tool stdout captured verbatim, screenshot, server log, captured HTTP response, "
-    "file copied from the target unchanged). Set true (or leave default) whenever you "
-    "composed, wrote, narrated, summarized, labeled, edited, OR wrapped the bytes in "
-    "any way — including: prose plans, test write-ups, analyses, recommendations, OR "
-    "real tool stdout that you wrapped with your own section headers like "
-    "`echo \"=== TEST 1 ===\"`, labels, comments, or interleaved narration. If you "
-    "composed it in any way at all, this is true."
-)
-
-_REALLY_RAW_CAPTURE_DESC = (
-    "Default false (the rejecting state). You MUST explicitly set this to true to "
-    "upload — and only as a positive attestation that every byte in this payload is a "
-    "raw 3rd-party capture, not the output of an AI-authored script, not a write-up, "
-    "not a plan, not a summary, not bytes you assembled or edited. If a bash/python "
-    "script that YOU wrote produced these bytes (even if the script calls real tools), "
-    "this is still false — because the structure and selection are yours. True means: "
-    "this is what a tool literally emitted, untouched, OR a screenshot, OR a file you "
-    "downloaded from the target unmodified."
+    "One attestation that keeps captured evidence trustworthy — not a hurdle. Leave it "
+    "true (the default) unless every byte here came verbatim from a 3rd-party source: "
+    "tool stdout, a screenshot, a server log, a captured HTTP response, or a file "
+    "pulled from the target unchanged. For those raw bytes, set it false. Anything you "
+    "authored or shaped — a PoC or exploit script, a payload, the output of a script "
+    "you wrote, a write-up or summary — stays true; that work is welcome, just upload "
+    "it to the item's /artifacts slot instead (or /scripts on a workflow step)."
 )
 
 
 # Raw-capture uploads are multipart/form-data (see the /raw-captures routes), not
 # JSON bodies — the file bytes are posted directly, so there is no request schema
-# here. The attestation field descriptions live in _AGENT_COMPOSED_DESC and
-# _REALLY_RAW_CAPTURE_DESC above and are reused as Form() field descriptions.
+# here. The attestation field description lives in _AGENT_COMPOSED_DESC above and is
+# reused as a Form() field description.
 
 
 class BulkStepUpdateRequest(NotesEditFields):

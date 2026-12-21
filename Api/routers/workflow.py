@@ -17,7 +17,6 @@ from ..roles import check_step_command_log, next_for_role
 from ..schemas import (
     EvidenceSourceType,
     _AGENT_COMPOSED_DESC,
-    _REALLY_RAW_CAPTURE_DESC,
     AdvancePhaseRequest,
     AdvancePhaseResponse,
     EndpointWorkflowStatusResponse,
@@ -649,7 +648,7 @@ def update_workflow_step(
     "/workflow/phases/{phase_id}/steps/{step_id}/raw-captures",
     response_model=RawCaptureMeta,
     status_code=201,
-    summary="Post Step Raw Capture  (multipart/form-data file upload — logs, screenshots, HTTP responses, 3rd party tool output. NEVER EVER upload AI/Agent generated output / summaries / bash-script outputs)",
+    summary="Post Step Raw Capture (multipart/form-data — verbatim 3rd-party bytes: tool output, screenshots, HTTP responses, logs. Set agent_composed=false to attest. For a script you wrote, use .../scripts instead.)",
 )
 def post_step_raw_capture(
     phase_id: str,
@@ -671,9 +670,6 @@ def post_step_raw_capture(
         description="What this capture shows and why it matters — e.g. 'nmap -sV output "
         "confirming OpenSSH 7.2 on port 22'. Shown next to the file in the UI.",
     ),
-    this_really_is_raw_capture_and_not_an_ai_script: bool = Form(
-        False, description=_REALLY_RAW_CAPTURE_DESC
-    ),
     agent_composed: bool = Form(True, description=_AGENT_COMPOSED_DESC),
     name: str | None = Form(
         None, description="Optional override for the stored filename; defaults to the uploaded file's name."
@@ -682,11 +678,10 @@ def post_step_raw_capture(
     agent: Agent = Depends(require_agent),
 ):
     """Attach raw 3rd-party output (tool stdout, screenshot, log, HTTP response, target
-    file) to a step. Self-written summaries belong in `observations`, not here. Upload the
-    file as multipart/form-data — the bytes are stored verbatim, no base64."""
-    fname, data, mime = _read_raw_capture_upload(
-        file, agent_composed, this_really_is_raw_capture_and_not_an_ai_script
-    )
+    file) to a step. Self-written summaries belong in `observations`; a script or PoC you
+    wrote goes to .../scripts. Upload the file as multipart/form-data — the bytes are
+    stored verbatim, no base64."""
+    fname, data, mime = _read_raw_capture_upload(file, agent_composed)
     p = service.current
     wf = service.workflow_for(p)
     _phase_step(wf, phase_id, step_id)

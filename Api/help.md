@@ -47,11 +47,20 @@ phase never needs one; `PATCH /api/v1/notes` separately if you have context to
 record.)
 
 **Raw captures are file uploads** (`multipart/form-data`): send the file bytes
-as the `file` field (never base64 or JSON) with a `source_type` of `tool_output`,
+as the `file` field (never base64 or JSON), with `agent_composed=false` to attest
+they came verbatim from a 3rd-party, and a `source_type` of `tool_output`,
 `screenshot`, `log`, `raw_response`, `config`, `file_content` or `other`. Attach
-them to steps, checks, and findings whenever a tool returns meaningful output or
-you have evidence like files or screenshots. Don't skip this; it's part of the
-loop. But never attach anything you wrote, narrated, or summarized.
+them to steps, checks and findings whenever a tool returns meaningful output or you
+have evidence like files or screenshots. Lead with real tool output: captured,
+untouched bytes are the strongest evidence, so reach for a 3rd-party tool over a
+script of your own where you can.
+
+**Artifacts are your own work**: a PoC, an exploit or payload, a helper script,
+a write-up. That is welcome too, just not in a raw capture. Upload it to
+`POST .../artifacts` on a check or finding (or `POST .../scripts` on a step). It is
+stored as an `artifact`, kept distinct from captured evidence, so a reader can
+still tell at a glance what a tool produced from what you authored. Pure prose
+(analysis, plans, summaries) belongs in observations or `PATCH /api/v1/notes`.
 
 **Runs** repeat a phase, check, or endpoint for deeper investigation.
 

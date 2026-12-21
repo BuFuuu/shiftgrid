@@ -24,7 +24,6 @@ from ..schemas import (
     RawCaptureMeta,
     EvidenceSourceType,
     _AGENT_COMPOSED_DESC,
-    _REALLY_RAW_CAPTURE_DESC,
     UpdateCheckObservationsRequest,
     UpdateCheckStatusRequest,
     FinishCheckResponse,
@@ -41,6 +40,7 @@ from .._common import (
     _guard_observation_overwrite,
     _scope_item_results,
     _update_notes_hint,
+    _read_artifact_upload,
     _read_raw_capture_upload,
     next_step_to_action,
 )
@@ -349,7 +349,7 @@ def put_check_status(
     "/check/{check_id}/raw-captures",
     response_model=RawCaptureMeta,
     status_code=201,
-    summary="Put Check Raw Capture  (multipart/form-data file upload — logs, screenshots, HTTP responses, 3rd party tool output. NEVER EVER upload AI/Agent generated output / summaries / bash-script outputs)",
+    summary="Put Check Raw Capture (multipart/form-data — verbatim 3rd-party bytes: tool output, screenshots, HTTP responses, logs. Set agent_composed=false to attest. For a PoC or script you wrote, use .../artifacts instead.)",
 )
 def put_check_raw_capture(
     check_id: str,
@@ -368,9 +368,6 @@ def put_check_raw_capture(
         min_length=1,
         description="What this capture shows and why it matters. Shown next to the file in the UI.",
     ),
-    this_really_is_raw_capture_and_not_an_ai_script: bool = Form(
-        False, description=_REALLY_RAW_CAPTURE_DESC
-    ),
     agent_composed: bool = Form(True, description=_AGENT_COMPOSED_DESC),
     endpoint_id: str | None = Form(
         None, description="For per-endpoint checks, the endpoint this capture belongs to."
@@ -383,9 +380,7 @@ def put_check_raw_capture(
 ):
     """Attach raw 3rd-party output to a check. Upload the file as multipart/form-data —
     the bytes are stored verbatim, no base64. (PUT on the same path still works.)"""
-    fname, data, mime = _read_raw_capture_upload(
-        file, agent_composed, this_really_is_raw_capture_and_not_an_ai_script
-    )
+    fname, data, mime = _read_raw_capture_upload(file, agent_composed)
     p = service.current
     _auto_focus_check(p, check_id, endpoint_id, agent)
     entry = p.add_check_evidence(
@@ -406,6 +401,55 @@ router.add_api_route(
     "/check/{check_id}/raw-captures", put_check_raw_capture, methods=["PUT"],
     response_model=RawCaptureMeta, status_code=201, include_in_schema=False,
 )
+
+
+@router.post(
+    "/check/{check_id}/artifacts",
+    response_model=RawCaptureMeta,
+    status_code=201,
+    summary="Add Check Artifact (multipart/form-data — a PoC, exploit, payload or write-up you authored for this check)",
+)
+def put_check_artifact(
+    check_id: str,
+    file: UploadFile = File(
+        ...,
+        description="The file you authored (PoC, exploit, payload, helper script, ...), "
+        "sent as multipart/form-data: curl -F 'file=@poc.html'. No attestation — posting "
+        "it here declares it your own work.",
+    ),
+    description: str = Form(
+        ...,
+        min_length=1,
+        description="What this is and how it relates to the check — e.g. 'CSRF PoC that "
+        "force-books a session'. Shown next to the file in the UI.",
+    ),
+    endpoint_id: str | None = Form(
+        None, description="For per-endpoint checks, the endpoint this artifact belongs to."
+    ),
+    name: str | None = Form(
+        None, description="Optional override for the stored filename; defaults to the uploaded file's name."
+    ),
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Attach something you authored — a PoC, exploit, payload, helper script or
+    write-up — to a check. Unlike /raw-captures this is for your own work: it is
+    stored as an 'artifact', kept distinct from captured 3rd-party evidence. Capture
+    the underlying tool's raw output too where you can; that is the stronger evidence."""
+    fname, data, mime = _read_artifact_upload(file)
+    p = service.current
+    _auto_focus_check(p, check_id, endpoint_id, agent)
+    entry = p.add_check_evidence(
+        check_id,
+        name or fname,
+        data,
+        mime_type=mime,
+        endpoint_id=endpoint_id,
+        source_type="artifact",
+        description=description,
+    )
+    service.save(p)
+    return entry
 
 
 @router.get("/check/{check_id}/raw-captures/{capture_id}")

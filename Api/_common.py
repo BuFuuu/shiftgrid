@@ -601,63 +601,53 @@ def _endpoint_loop_next(project, workflow, endpoint_id: str | None = None) -> Ne
     )
 
 
-def _raw_capture_rejection_message(agent_composed: bool, really_raw: bool) -> str:
+def _raw_capture_rejection_message(agent_composed: bool) -> str:
     return (
-        "The /raw-captures endpoints accept raw 3rd-party bytes only: tool stdout "
-        "captured verbatim, screenshots, server logs, HTTP responses captured by a "
-        "client, or files copied from the target unchanged. The clue is in the name — "
-        "this slot is for RAW CAPTURES, not your analysis, plans, summaries, or "
-        "anything you composed. If you had to type, edit, label, or wrap any of the "
-        "bytes, it is not a raw capture.\n\n"
-        "Two attestation flags gate this endpoint. BOTH default to the rejecting "
-        "state, and BOTH must be flipped to upload:\n"
-        "  - agent_composed: must be set to false (you are attesting you did NOT "
-        "compose, write, narrate, label, edit, or wrap any of these bytes).\n"
-        "  - this_really_is_raw_capture_and_not_an_ai_script: must be set to true "
-        "(you are attesting every byte came verbatim from a 3rd-party source — not "
-        "from a script you wrote).\n\n"
-        f"Your values: agent_composed={agent_composed!s}, "
-        f"this_really_is_raw_capture_and_not_an_ai_script={really_raw!s}. "
-        "Required to pass: agent_composed=false AND "
-        "this_really_is_raw_capture_and_not_an_ai_script=true.\n\n"
-        "If you cannot honestly set both, the content is not a raw capture. Route it "
-        "elsewhere:\n"
-        "  (1) Self-authored prose, plans, analysis, summaries -> PATCH /api/v1/notes "
-        "or the step's `observations` field.\n"
-        "  (2) Real tool output that you wrapped with section headers, labels, or "
-        "narration (e.g. `echo \"=== TEST 1 ===\"` between curl calls) -> re-upload "
-        "ONLY the raw captured bytes with no headers or narration added. Split "
-        "multiple captures into separate uploads (one per tool invocation) rather "
-        "than concatenating them with your own dividers.\n"
-        "  (3) Output of a bash/python script that you wrote -> the structure and "
-        "selection are yours; this does not qualify. Re-run the underlying tool "
-        "directly and upload only its raw stdout, OR put the analysis in /notes."
+        "This slot stores raw 3rd-party capture bytes kept verbatim: tool stdout, a "
+        "screenshot, a server log, a captured HTTP response, or a file pulled from the "
+        "target unchanged. Keeping them untouched is what lets a reader trust they were "
+        "not composed after the fact — so real tool output is the strongest evidence; "
+        "lead with it wherever you can.\n\n"
+        "To upload here, attest that these are such bytes by setting agent_composed=false. "
+        f"You sent agent_composed={agent_composed!s} (the default), which says you "
+        "produced or shaped the bytes yourself.\n\n"
+        "If you did author them, nothing is lost — they have a home:\n"
+        "  - A PoC, exploit, payload or helper script you wrote (or its output) -> "
+        "upload it to this item's authored-content slot: POST .../artifacts on a check "
+        "or finding, or POST .../scripts on a workflow step. Authored work is welcome "
+        "there, stored alongside the evidence and kept distinct from captures.\n"
+        "  - Prose — analysis, plans, summaries -> the item's observations, or PATCH "
+        "/api/v1/notes.\n\n"
+        "Tip: if you wrapped real tool output with your own headers or narration, "
+        "re-upload just the raw bytes here (agent_composed=false) and keep the "
+        "commentary in observations."
     )
 
 
-def _reject_unless_attested(agent_composed: bool, really_raw: bool) -> None:
-    if agent_composed or not really_raw:
+def _reject_unless_attested(agent_composed: bool) -> None:
+    if agent_composed:
         raise HTTPException(
             status_code=400,
             detail={
                 "error": "raw_capture_attestation_failed",
-                "message": _raw_capture_rejection_message(agent_composed, really_raw),
+                "message": _raw_capture_rejection_message(agent_composed),
             },
         )
 
 
 def _read_raw_capture_upload(
-    file: UploadFile, agent_composed: bool, really_raw: bool
+    file: UploadFile, agent_composed: bool
 ) -> tuple[str, bytes, str]:
     """Shared reader for the multipart raw-capture endpoints: enforce the
-    anti-AI-script attestation, then read the uploaded file's bytes verbatim.
+    capture attestation (agent_composed must be false), then read the uploaded
+    file's bytes verbatim.
 
     Returns ``(filename, data, mime_type)``. No base64 anywhere — the client
     posts the file bytes directly as the ``file`` part of a multipart/form-data
     request, so newlines and binary content need no escaping or encoding.
 
     Raises a 400 HTTPException on a failed attestation or an empty upload."""
-    _reject_unless_attested(agent_composed, really_raw)
+    _reject_unless_attested(agent_composed)
     data = file.file.read()
     if not data:
         raise HTTPException(
@@ -665,5 +655,29 @@ def _read_raw_capture_upload(
             detail="uploaded file is empty — send the capture bytes as the `file` part",
         )
     name = (file.filename or "").strip() or "capture"
+    mime = file.content_type or "application/octet-stream"
+    return name, data, mime
+
+
+ARTIFACT_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _read_artifact_upload(file: UploadFile) -> tuple[str, bytes, str]:
+    """Reader for the /artifacts endpoints: content you authored (a PoC, an
+    exploit or helper script, a payload, a write-up). No attestation — posting it
+    here is you declaring it your own work — but an empty-file check and a size
+    cap still apply. Returns ``(filename, data, mime_type)``."""
+    data = file.file.read()
+    if not data:
+        raise HTTPException(
+            status_code=400,
+            detail="uploaded file is empty — send the bytes as the `file` part",
+        )
+    if len(data) > ARTIFACT_MAX_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"artifact is {len(data)} bytes (max {ARTIFACT_MAX_BYTES})",
+        )
+    name = (file.filename or "").strip() or "artifact"
     mime = file.content_type or "application/octet-stream"
     return name, data, mime

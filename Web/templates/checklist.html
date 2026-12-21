@@ -145,7 +145,7 @@
                 {% if r.evidence %}
                   <span class="step-evidence-icons">
                     {% for ev in r.evidence %}
-                      <a class="ctx-icon-svg check-row-evidence-link" href="{{ url_for('web.download_check_evidence', check_id=item.id, evidence_id=ev.id) }}" data-tooltip="{{ ev.name }} ({{ ev.size }} bytes)" data-empty="false" aria-label="Download evidence {{ ev.name }}" download>
+                      <a class="ctx-icon-svg check-row-evidence-link{% if (ev.source_type or '') == 'artifact' %} evidence-artifact{% endif %}" href="{{ url_for('web.download_check_evidence', check_id=item.id, evidence_id=ev.id) }}" data-tooltip="{{ ev.name }} ({{ ev.size }} bytes){% if (ev.source_type or '') == 'artifact' %} — authored, not a capture{% endif %}" data-empty="false" aria-label="Download evidence {{ ev.name }}" download>
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                       </a>
                     {% endfor %}

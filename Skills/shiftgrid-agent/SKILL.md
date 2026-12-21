@@ -15,6 +15,12 @@ results. You send no `X-Agent-Role` header, so every call is open to you. If the
 work is split instead, use `shiftgrid-planner` (plans, never tests) or
 `shiftgrid-worker` (tests one item, never plans).
 
+**Token, when required.** If shiftGRID runs beyond localhost, or the operator
+turned it on, every request except `GET /api/v1/help` and `GET /api/v1/agent-id` needs
+`Authorization: Bearer <token>` (`/help` opens with a notice when it does).
+The operator gives you the token. Never write it into notes, observations or
+findings.
+
 ## Start
 
 1. **Identify yourself.** `GET /api/v1/agent-id` tells you how: reuse the id in

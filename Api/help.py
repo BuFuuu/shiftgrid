@@ -273,6 +273,12 @@ def _known_role(role: str) -> str:
     return role
 
 
+def _token_notice(request: Request) -> str:
+    """The 'token required' paragraph while shiftGRID listens beyond
+    localhost (set by the factory from auth.py), otherwise nothing."""
+    return getattr(request.app.state, "token_notice", "")
+
+
 def build_help_router(help_template: str = _DEFAULT_TEMPLATE) -> APIRouter:
     """Router exposing `GET /help` for the given template. The endpoint listing
     is spliced in lazily only when the template uses the `{{ENDPOINTS}}` token."""
@@ -283,7 +289,7 @@ def build_help_router(help_template: str = _DEFAULT_TEMPLATE) -> APIRouter:
         """Front door for agents. Always start here. With X-Agent-Role, the
         endpoint listing shows only the calls your role may make."""
         role = parse_role(x_agent_role)
-        body = help_template
+        body = _token_notice(request) + help_template
         if ENDPOINTS_TOKEN in body:
             listing = _endpoint_listing(request.app.openapi, role)
             if role is not None:
@@ -306,9 +312,13 @@ def build_help_router(help_template: str = _DEFAULT_TEMPLATE) -> APIRouter:
         )
 
     @router.get("/agent-id", response_model=AgentIdResponse)
-    def api_agent_id() -> AgentIdResponse:
+    def api_agent_id(request: Request) -> AgentIdResponse:
         """Mint a new 5-char agent id and explain how to persist and send it.
-        One of the two endpoints (with /help) that need no identity headers."""
-        return AgentIdResponse(agent_id=uuid.uuid4().hex[:5], help=_AGENT_ID_HELP)
+        One of the two endpoints (with /help) that need no identity headers
+        and, off localhost, no token."""
+        return AgentIdResponse(
+            agent_id=uuid.uuid4().hex[:5],
+            help=_token_notice(request) + _AGENT_ID_HELP,
+        )
 
     return router

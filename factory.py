@@ -1,6 +1,7 @@
 import copy
 import logging
 import os
+import secrets
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,9 @@ from Api.help import DEFAULT_HELP_TEMPLATE, build_help_router
 from Application import ProjectService
 from Infrastructure import JsonProjectRepository, load_workflows, load_checklists
 from Web import web_bp
+from auth import (
+    TOKEN_NOTICE, ApiAuth, AuthConfig, LocalOnly, OperatorAuth, is_local_host, listen_host, local_banner,
+)
 
 
 API_DESCRIPTION = """
@@ -267,6 +271,26 @@ def create_app(
     gate: dict = {}
     api_app.add_middleware(_OneRequestAtATime, gate=gate)
     operator_app.add_middleware(_OneRequestAtATime, gate=gate)
+
+    # Beyond localhost (or with --require-auth): password for the UI, bearer
+    # token for the API. On loopback: a Host/Origin guard, with or without the
+    # password (auth.py). Added last, so they run first: a refused request never
+    # reaches the apps or the request lock.
+    host = listen_host()
+    auth = AuthConfig.from_env(host)
+    operator_app.state.auth = auth
+    flask_app.jinja_env.globals["auth_enabled"] = auth is not None
+    if auth is not None:
+        if not os.environ.get("SECRET_KEY"):
+            flask_app.secret_key = secrets.token_hex(32)
+        api_app.state.token_notice = TOKEN_NOTICE
+        api_app.add_middleware(ApiAuth, auth=auth)
+        operator_app.add_middleware(OperatorAuth, auth=auth)
+    if is_local_host(host):
+        # Keep websites in the operator's browser out (DNS rebinding,
+        # cross-site form posts). Outermost, so it runs first.
+        api_app.add_middleware(LocalOnly)
+        operator_app.add_middleware(LocalOnly)
     return operator_app
 
 
@@ -279,9 +303,9 @@ def run(app: FastAPI) -> None:
     import asyncio
     import uvicorn
 
-    # Local only by default: there is no authentication, so listening on more
-    # than this machine must be a deliberate choice (HOST=0.0.0.0).
-    host = os.environ.get("HOST", "127.0.0.1")
+    # Local only by default. Any other address turns on the password/token
+    # gate built in create_app() (auth.py).
+    host = listen_host()
     web_port = int(os.environ.get("PORT", 8000))
     api_port = _api_port()
     log_config = _quiet_log_config()
@@ -297,22 +321,12 @@ def run(app: FastAPI) -> None:
             if any(s.should_exit for s in servers):
                 return
             await asyncio.sleep(0.05)
-        note = _bind_address_note(host)
-        if note:
-            print(note, flush=True)
+        auth = getattr(app.state, "auth", None)
+        banner = auth.console_banner(host) if auth is not None else local_banner(host)
+        print(banner, flush=True)
 
     async def _serve():
         await asyncio.gather(*(s.serve() for s in servers), _note_bind_address())
 
     asyncio.run(_serve())
 
-
-def _bind_address_note(host: str) -> str | None:
-    """Warn loudly when listening on every interface: there is no authentication."""
-    if host not in ("0.0.0.0", "::"):
-        return None
-    red, reset = "\033[1;31m", "\033[0m"
-    return (
-        f"{red}WARNING: listening on ALL network interfaces of this machine ({host}).{reset}\n"
-        f"{red}         There is no authentication: leave HOST unset (127.0.0.1) unless you mean it.{reset}"
-    )

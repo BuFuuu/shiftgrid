@@ -18,6 +18,11 @@ rejected). `GET /api/v1/agent-id` mints an id. Do that before anything else.
 Planners and workers also send `X-Agent-Role` (see Roles); without it you may do
 everything.
 
+**Token, when required.** If shiftGRID listens beyond localhost, or the operator
+turned it on, every request except `GET /api/v1/help` and `GET /api/v1/agent-id` needs
+`Authorization: Bearer <token>`. This guide then opens with a notice saying so;
+the operator gives you the token.
+
 Start here: `GET /api/v1/workflow/now` returns the current step's full detail and the
 next action to take. There are different phases like recon, checklist-work,
 free-testing, etc.; each phase has different steps.

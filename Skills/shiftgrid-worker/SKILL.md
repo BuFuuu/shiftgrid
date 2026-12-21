@@ -16,6 +16,12 @@ endpoint or a deepdive intent). Work it fully, record it in shiftGRID, report
 back and end. Working item after item would fill your context, which is what
 the split avoids.
 
+**Token, when required.** If shiftGRID runs beyond localhost, or the operator
+turned it on, every request except `GET /api/v1/help` and `GET /api/v1/agent-id` needs
+`Authorization: Bearer <token>` (`/help` opens with a notice when it does).
+Your planner (or the operator) gives you the token. Never write it into notes,
+observations or findings.
+
 ## Start
 
 1. **Identify yourself** as a subagent, as `GET /api/v1/agent-id` explains:

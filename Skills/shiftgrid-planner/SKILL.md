@@ -25,6 +25,12 @@ small and focused on the whole test. Workers use the `shiftgrid-worker` skill.
 A skill can only ask this of you. To enforce it, the person running you limits
 your tools in the agent's permission settings to exactly these two.
 
+**Token, when required.** If shiftGRID runs beyond localhost, or the operator
+turned it on, every request except `GET /api/v1/help` and `GET /api/v1/agent-id` needs
+`Authorization: Bearer <token>` (`/help` opens with a notice when it does).
+The operator gives you the token; pass it on to every worker you start. Never
+write it into notes, observations or findings.
+
 ## Start
 
 1. **Identify yourself** as `GET /api/v1/agent-id` instructs (reuse

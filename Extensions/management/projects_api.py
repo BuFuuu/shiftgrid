@@ -48,7 +48,7 @@ def require_admin_agents() -> None:
                     "including setting scope) is disabled on this deployment. By default "
                     "only the human operator creates projects and sets scope, via the Web "
                     "UI. To let admin agents do this over the API, the operator must start "
-                    "shiftGRID with the environment variable ALLOW_ADMIN_AGENTS=true."
+                    "shiftGRID with --allow-admin-agents (or ALLOW_ADMIN_AGENTS=true)."
                 ),
             },
         )

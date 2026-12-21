@@ -217,6 +217,12 @@
         <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span>Operator docs</span>
       </a>
+      {% if auth_enabled %}
+      <a href="/logout" class="sidebar-api-link">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Sign out</span>
+      </a>
+      {% endif %}
       {% set api_base = '//' ~ request.host.split(':')[0] ~ ':' ~ api_port ~ '/api/v1' %}
       <details class="sidebar-api-menu" id="agent-docs-menu">
         <summary class="sidebar-api-link" aria-haspopup="menu">

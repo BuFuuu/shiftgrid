@@ -32,7 +32,7 @@ After start:
 
 Projects are stored in `~/shiftgrid-projects`.
 
-**Optional:** for a quicker start your agent can use a ready-made skill — `shiftgrid-agent` (one agent plans and tests), or `shiftgrid-planner` with `shiftgrid-worker` (the planner never runs tools and starts one worker per item), all in the [`Skills/`](Skills) folder. Not required: pointing an agent at the API is enough.
+**Optional:** for a quicker start your agent can use a ready-made skill: `shiftgrid-agent` (one agent plans and tests), or `shiftgrid-planner` with `shiftgrid-worker` (the planner never runs tools and starts one worker per item), all in the [`Skills/`](Skills) folder. Not required: pointing an agent at the API is enough.
 
 **From source:** clone the repo, run `pip install -r requirements.txt` in a venv, then `python app.py`.
 

@@ -30,8 +30,6 @@ After start:
 1. create a project at localhost:8000
 2. point your agent(s) (claude, pi, ..) to it: "Do the work on the shiftGRID at http://localhost:8001/api/v1/help"
 
-Projects are stored in `~/shiftgrid-projects`. Run `shiftgrid -h` for the options: host, ports, projects folder, and a password and API token (always on beyond localhost, optional on it).
-
 **Optional:** for a quicker start your agent can use a ready-made skill: `shiftgrid-agent` (one agent plans and tests), or `shiftgrid-planner` with `shiftgrid-worker` (the planner never runs tools and starts one worker per item), all in the [`Skills/`](Skills) folder. Not required: pointing an agent at the API is enough.
 
 **From source:** clone the repo, run `pip install -r requirements.txt` in a venv, then `python app.py`.
@@ -61,6 +59,8 @@ The tool is independent of the workflows, checklists, agents, and models you use
 A screen recording of a real run, from the agent's terminal to the web UI: [technical-details.gif](Media/technical-details.gif) · [shiftGRID demo on X](https://x.com/_shiftgrid/status/2083610857854931267)
 
 shiftGRID runs on two local ports: a web UI for the human operator and an API for agents. Agents start at `/api/v1/help`; the full spec is at `/api/v1/openapi.json`. Several agents can work one project at once, so every request carries `X-Agent-Id` and `X-Agent-Alias` headers.
+
+Projects are stored in `~/shiftgrid-projects`. Run `shiftgrid -h` for the options: host, ports, projects folder, and a password and API token (always on beyond localhost, optional on it).
 
 **The loop.** `GET /api/v1/workflow/now` returns the current step, and most responses carry a `next` hint naming the recommended call. Before working on a step, check or endpoint, an agent claims it by setting it to `focused`, so nobody duplicates work. Each commit (step done, check result, endpoint finished) carries observations (max 200 words), a `command_log` of timestamped commands for the operator to audit and, if the project requires it, a diff to the notes page. Raw tool output and screenshots are uploaded as files.
 

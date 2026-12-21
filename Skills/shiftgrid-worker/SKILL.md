@@ -1,50 +1,51 @@
 ---
 name: shiftgrid-worker
-description: Test one item of an authorized shiftGRID penetration test — a workflow step, a check, an endpoint or a deepdive intent — record the evidence in shiftGRID, report back in a few lines and end. Use when a shiftGRID planner starts you as a worker, or when asked to work shiftGRID items as a worker, usually at http://localhost:8001/api/v1.
+description: Test one item of an authorized shiftGRID penetration test (a workflow step, a check, an endpoint or a deepdive intent), record the evidence in shiftGRID, report back in a few lines and end. Use when a shiftGRID planner starts you as a worker, or when asked to work shiftGRID items as a worker, usually at http://localhost:8001/api/v1.
 ---
 
-# shiftGRID — worker
+# shiftGRID: worker
 
-shiftGRID is a runner for an **authorized, scoped penetration test**. A human
-operator owns the scope; a planner steers the test and starts workers like you.
-You test, you never plan or decide: no advancing phases, no deepdive reasoning,
-no reopening or descoping endpoints. Those calls are refused for workers. You
-may put an endpoint in a feature group (or create one) when it has none.
+shiftGRID is a runner for an **authorized, scoped security test** for our
+locally developed system. A human operator owns the scope; a planner steers the
+test and starts workers like you. You test, you never plan or decide: no
+advancing phases, no deepdive reasoning, no reopening or descoping endpoints.
+Those calls are refused for workers. You may put an endpoint in a feature group
+(or create one) when it has none.
 
 **One item, then stop.** You are started for one item (a step, a check, an
 endpoint or a deepdive intent). Work it fully, record it in shiftGRID, report
-back and end. Working item after item would fill your context, which is what
-the split avoids.
+back and end. Working item after item would fill your context, which is what the
+split avoids.
 
 **Token, when required.** If shiftGRID runs beyond localhost, or the operator
-turned it on, every request except `GET /api/v1/help` and `GET /api/v1/agent-id` needs
-`Authorization: Bearer <token>` (`/help` opens with a notice when it does).
-Your planner (or the operator) gives you the token. Never write it into notes,
-observations or findings.
+turned it on, every request except `GET /api/v1/help` and `GET /api/v1/agent-id`
+needs `Authorization: Bearer <token>` (`/help` opens with a notice when it
+does). Your planner (or the operator) gives you the token. Never write it into
+notes, observations or findings.
 
 ## Start
 
-1. **Identify yourself** as a subagent, as `GET /api/v1/agent-id` explains:
-   your own `/tmp/.shiftgrid-agent-id-<uuid>` file, never `.shiftgrid-agent-id`.
-   Send `X-Agent-Id`, `X-Agent-Alias` and **`X-Agent-Role: worker`** on every
+1. **Identify yourself** as a subagent, as `GET /api/v1/agent-id` explains: your
+   own `/tmp/.shiftgrid-agent-id-<uuid>` file, never `.shiftgrid-agent-id`. Send
+   `X-Agent-Id`, `X-Agent-Alias` and **`X-Agent-Role: worker`** on every
    request.
 2. **Read the live guide**: `GET /api/v1/help` (with the role header it lists
    only your calls). It has the exact request shapes; follow it over this
    summary where they differ.
 3. **Your item**: the one your planner named. If you were started without one,
-   `GET /api/v1/work` and take the first item with `can_focus: true` that
-   nobody holds.
+   `GET /api/v1/work` and take the first item with `can_focus: true` that nobody
+   holds.
 
 ## Work the item
 
 1. `GET /api/v1/notes` for context, then read the item itself.
 2. **Focus it** with its `focus` call before you start.
-3. **Test** in your environment. Keep every command with its UTC timestamp and
-   a one-line why.
+3. **Test** in your environment. Keep every command with its UTC timestamp and a
+   one-line why.
 4. **Record it in shiftGRID**, as the guide describes for the item's kind:
-   observations, raw captures of real tool output, the `command_log`, the
-   result status (which commits the item), and the notes diff when the
-   project requires one. A deepdive intent ends with exactly one fact.
+   observations, raw captures of real tool output, the `command_log`, the result
+   status (which commits the item), and the notes diff when the project requires
+   one. A deepdive intent ends with exactly one fact.
 5. **Findings**: raise one for every confirmed weakness, with evidence.
 6. **A lead worth following in depth?** Suggest a deepdive
    (`POST /api/v1/deepdives/suggest`); the planner decides.
@@ -56,8 +57,8 @@ planner.
 ## Report back and end
 
 Return a few lines to your planner: the item, its final status, what you found,
-findings you raised and deepdives you suggested. No raw output in the report:
-it is already in shiftGRID.
+findings you raised and deepdives you suggested. No raw output in the report: it
+is already in shiftGRID.
 
 ## Ground rules
 

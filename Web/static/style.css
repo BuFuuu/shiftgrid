@@ -1138,6 +1138,14 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .endpoint-fsm-row > .endpoint-delete-form > .btn { height: 100%; }
 .endpoint-fsm-row > .endpoint-reset-form { flex: 0 0 auto; margin: 0; display: flex; }
 .endpoint-fsm-row > .endpoint-reset-form > .btn { height: 100%; }
+/* Out-of-scope toggle next to the trash button; looks like a step's disable toggle. */
+.endpoint-fsm-row > .endpoint-oos-form { flex: 0 0 auto; margin: 0; display: flex; }
+.endpoint-fsm-row > .endpoint-oos-form > .btn { height: 100%; }
+.btn.endpoint-oos-toggle { color: var(--muted); background: var(--bg-2); border-color: var(--border); }
+.btn.endpoint-oos-toggle:hover:not(:disabled) { color: #e57373; border-color: #e57373; background: rgba(229, 115, 115, 0.12); }
+.btn.endpoint-oos-toggle[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: transparent; }
+.btn.endpoint-oos-toggle[aria-pressed="true"]:hover { color: var(--accent); border-color: var(--accent); background: rgba(0, 0, 0, 0.04); }
+.btn.endpoint-oos-toggle:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* Reset (purge) controls: the same small icon-button shells as their neighbours
    — the delete button on endpoints, the ctx icons on the checklist — kept grey
@@ -2175,7 +2183,11 @@ table.list tr.sub td.indent { padding-left: 22px; color: var(--muted); }
   0%, 100% { box-shadow: 0 0 0 1px rgba(28,156,236,0.40), 0 0 14px rgba(28,156,236,0.28), var(--shadow); }
   50%      { box-shadow: 0 0 0 1px rgba(28,156,236,0.55), 0 0 22px rgba(28,156,236,0.45), var(--shadow); }
 }
-.endpoint-card.endpoint-status-out_of_scope { opacity: 0.75; }
+/* Out-of-scope endpoints fade well into the background, and come back up while
+   hovered or opened so they stay readable and their controls usable. */
+.endpoint-card.endpoint-status-out_of_scope { opacity: 0.35; transition: opacity 0.15s; }
+.endpoint-card.endpoint-status-out_of_scope:hover,
+.endpoint-card.endpoint-status-out_of_scope[open] { opacity: 0.8; }
 .endpoint-section-title { margin: 6px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .endpoint-check-row-link { display: flex; flex: 1; justify-content: space-between; gap: 12px; align-items: center; color: var(--text); }
 .endpoint-check-row-link:hover { text-decoration: none; }

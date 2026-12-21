@@ -12,11 +12,7 @@
 An open-source **harness** for agentic pentesting with human oversight. You point your agent (or agents) at shiftGRID's API and from there it knows the scope, follows the prompts and works through the checklists. 
 Test observations, notes.md and a findings list help keep track of all actions and provide transparency and traceability. At any point, you can switch agents or continue testing yourself. The shiftGRID is the extended context window. *(This text is typed by actual fingers)* [MIT license](LICENSE): no strings attached, forever free.
 
-<p align="center">
-  <a href="Media/shiftgrid-film.mp4">
-    <img src="Media/shiftgrid-film-preview.webp" width="800" alt="shiftGRID film: Shift the blue dot tests a website">
-  </a>
-</p>
+https://github.com/user-attachments/assets/4921572d-4fac-4cd7-acdb-0679c20daa03
 
 # Installation
 

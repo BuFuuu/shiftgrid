@@ -1310,6 +1310,9 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   gap: 10px;
   flex-wrap: wrap;
 }
+/* Pages with the fixed bottom-right bar get extra room under their content, so
+   the last card's buttons can scroll clear of it instead of sitting underneath. */
+main.content:has(.floating-advance) { padding-bottom: 110px; }
 .floating-advance {
   position: fixed;
   right: 20px;

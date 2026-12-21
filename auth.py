@@ -379,7 +379,9 @@ _LOGIN_PAGE = """<!doctype html>
 
 _PAGE_HEADERS = (
     (b"x-frame-options", b"DENY"),
-    (b"referrer-policy", b"no-referrer"),
+    # Not no-referrer: with that, browsers send "Origin: null" on the page's
+    # own form post, which the cross-site check would refuse.
+    (b"referrer-policy", b"same-origin"),
     (b"content-security-policy",
      b"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"),
 )
@@ -396,7 +398,10 @@ def _same_origin_post(scope) -> bool:
     """True unless the request plainly comes from another site's page: an
     Origin other than this server's own address, or Sec-Fetch-Site saying
     cross-site. Clients that send neither (agents, curl) pass."""
-    if (_header(scope, b"sec-fetch-site") or "").lower() == "cross-site":
+    fetch_site = (_header(scope, b"sec-fetch-site") or "").lower()
+    if fetch_site == "same-origin":
+        return True
+    if fetch_site == "cross-site":
         return False
     origin = _header(scope, b"origin")
     if origin is None:

@@ -13,7 +13,7 @@ from jinja2 import ChoiceLoader, FileSystemLoader
 
 from Api import api_router, register_exception_handlers
 from Api.deps import require_agent
-from Api.help import build_help_router
+from Api.help import DEFAULT_HELP_TEMPLATE, build_help_router
 from Application import ProjectService
 from Infrastructure import JsonProjectRepository, load_workflows, load_checklists
 from Web import web_bp
@@ -101,6 +101,8 @@ def _build_api(service: ProjectService, extra_api_routers=(), help_template=None
         redoc_url=None,
     )
     api.state.service = service
+    # The agent guide (GET /api/v1/help) template, also shown in the operator UI.
+    api.state.help_template = help_template if help_template is not None else DEFAULT_HELP_TEMPLATE
     register_exception_handlers(api)
     api.include_router(api_router, prefix="/api/v1", dependencies=[Depends(require_agent)])
     # help router has no agent guard so agents can bootstrap an id first
@@ -251,6 +253,8 @@ def create_app(
 
     # Agent-facing API: exposes only /api/v1, no operator UI.
     api_app = _build_api(service, extra_api_routers, help_template=help_template)
+    # The operator UI shows the agent guide as agents get it (Web/views/agent_guide.py).
+    flask_app.extensions["shiftgrid.api_app"] = api_app
 
     # Operator UI only — the API is deliberately NOT mounted here; operator and
     # agent both reach it on the API port. Carries `service` + api_app so run()

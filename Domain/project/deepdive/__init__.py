@@ -15,8 +15,9 @@ through it:
              it (naming the facts that prove the goal). One agent at a time.
   - Bootstrap: a new deepdive starts with one intent that tries the goal directly.
 
-    graph.py  pure rules: ids, levels/columns for drawing, summaries
-    mixin.py  DeepdivesMixin, the operations on a Project
+    graph.py   pure rules: ids, levels/columns for drawing, summaries
+    digest.py  what the rest of shiftGRID sees: the notes digest, facts per endpoint
+    mixin.py   DeepdivesMixin, the operations on a Project
 """
 from .graph import (
     DEEPDIVE_STATUSES,
@@ -29,6 +30,7 @@ from .graph import (
     deepdive_summary,
     needs_reasoning,
 )
+from .digest import notes_digest, facts_by_endpoint
 from .mixin import DeepdivesMixin
 
 __all__ = [
@@ -42,4 +44,6 @@ __all__ = [
     "graph_layout",
     "deepdive_summary",
     "needs_reasoning",
+    "notes_digest",
+    "facts_by_endpoint",
 ]

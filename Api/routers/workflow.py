@@ -13,6 +13,7 @@ from Domain import (
 )
 
 from ..deps import require_loaded, require_agent, Agent
+from ..roles import check_step_command_log, next_for_role
 from ..schemas import (
     EvidenceSourceType,
     _AGENT_COMPOSED_DESC,
@@ -390,10 +391,14 @@ def get_phase_step(
 
 
 @router.get("/workflow/now", response_model=NowResponse)
-def workflow_now(service: ProjectService = Depends(require_loaded)):
+def workflow_now(
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
     """Single 'where am I?' endpoint. Returns the current step's full detail
     plus a `next` action hint. When the current phase is complete, returns
-    phase_complete=True with a hint to POST /workflow/advance."""
+    phase_complete=True with a hint to POST /workflow/advance. With
+    X-Agent-Role, `next` fits your role (e.g. a worker is not sent to advance)."""
     p = service.current
     wf = service.workflow_for(p)
     phase = wf.phase(p.current_phase)
@@ -408,7 +413,7 @@ def workflow_now(service: ProjectService = Depends(require_loaded)):
         kind=ns.kind, phase_id=ns.phase_id, label=ns.label,
         target=ns.target, waiting_on=ns.waiting_on, remaining=ns.remaining,
     )
-    next_action = next_step_to_action(ns, p, wf)
+    next_action = next_for_role(agent.role, ns, next_step_to_action(ns, p, wf), wf)
 
     for step in phase.get("steps", []):
         sid = _step_id(step)
@@ -514,6 +519,9 @@ def _next_step_in_phase(project, workflow, phase: dict, after_step_id: str) -> t
 
 
 def _update_step_entry(project, workflow, phase: dict, step: dict, step_id: str, body: BulkStepUpdateRequest, agent: Agent) -> StepEntry:
+    # Roles (X-Agent-Role): steps are open to both roles, but planners never
+    # send a command_log (that records testing).
+    check_step_command_log(agent.role, bool(getattr(body, "command_log", None)))
     # Read-before-overwrite: refuse to clobber an existing observation unless the
     # agent echoed back the text it last read (base_observations). Agent-only gate
     # — the operator UI edits via a pre-filled form, so it stays in the API layer.

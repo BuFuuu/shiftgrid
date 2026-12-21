@@ -1,0 +1,41 @@
+{% extends "project_base.html" %}
+{% block title %}Agent guide - {{ project.name }}{% endblock %}
+{% block page_subtitle %}<span class="page-header-subtitle">what {{ 'a ' ~ role if role else 'a general agent' }} reads at <code>GET /api/v1/help</code></span>{% endblock %}
+{% block content %}
+<div class="guide-bar">
+  <div class="dd-seg guide-roles" role="group" aria-label="Agent">
+    <a class="dd-seg-btn{% if role == 'planner' %} is-on{% endif %}" href="{{ url_for('web.agent_guide', role='planner') }}"{% if role == 'planner' %} aria-current="page"{% endif %}>Planner</a>
+    <a class="dd-seg-btn{% if role == 'worker' %} is-on{% endif %}" href="{{ url_for('web.agent_guide', role='worker') }}"{% if role == 'worker' %} aria-current="page"{% endif %}>Worker</a>
+    <a class="dd-seg-btn{% if not role %} is-on{% endif %}" href="{{ url_for('web.agent_guide') }}"{% if not role %} aria-current="page"{% endif %}>Both</a>
+  </div>
+  <nav class="guide-toc" aria-label="Sections">
+    {% for s in sections if s.title %}<a href="#{{ s.anchor }}">{{ s.title | safe }}</a>{% endfor %}
+  </nav>
+</div>
+
+{% for s in sections %}
+<section class="panel guide-section"{% if s.anchor %} id="{{ s.anchor }}"{% endif %}>
+  {% if s.title %}<h2>{{ s.title | safe }}</h2>{% endif %}
+  <div class="guide-text">{{ s.html | safe }}</div>
+  {% if s.calls %}
+    <p class="guide-calls-note muted small">{{ call_count }} calls{% if role %} — only those a {{ role }} may make{% endif %}.</p>
+    {% for g in s.calls %}
+      <h3 class="guide-group">{{ g.name }}</h3>
+      <ul class="opdoc-list">
+        {% for c in g.calls %}
+        <li class="opdoc-row guide-call">
+          <span class="opdoc-methods"><span class="pill opdoc-method {% if c.method == 'GET' %}opdoc-get{% else %}opdoc-action{% endif %}">{{ c.method }}</span></span>
+          <code class="opdoc-path">{{ c.path }}{% if c.query %}<span class="guide-query">?{{ c.query }}</span>{% endif %}</code>
+          <span class="opdoc-desc">
+            {% if c.summary %}<span class="muted">{{ c.summary }}</span>{% endif %}
+            {% if c.body %}<span class="guide-io"><b>body</b> {{ c.body }}</span>{% endif %}
+            {% if c.response %}<span class="guide-io"><b>returns</b> {{ c.response }}</span>{% endif %}
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+    {% endfor %}
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

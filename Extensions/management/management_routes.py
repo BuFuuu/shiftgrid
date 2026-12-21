@@ -144,6 +144,14 @@ def delete_project():
     if not path:
         flash("project path is required")
         return redirect(url_for("management.projects"))
+    # The operator types "delete <project name>" to confirm (projects.html).
+    item = next((p for p in s.list_projects() if p.get("path") == path), None)
+    if item is None:
+        flash(f"no project at {path}")
+        return redirect(url_for("management.projects"))
+    if request.form.get("confirm", "") != f"delete {item.get('name', '')}":
+        flash(f"Not deleted: type 'delete {item.get('name', '')}' to confirm.")
+        return redirect(url_for("management.projects"))
     try:
         deleted_current = s.delete(path)
     except (ProjectNotFoundError, ValueError, OSError) as e:

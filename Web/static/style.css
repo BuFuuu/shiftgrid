@@ -29,6 +29,9 @@
    ========================================================================== */
 :root,
 :root[data-theme="dark"] {
+  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --scrollbar-track: transparent;
+  --app-bg-tint: 38%;
   --bg: #0f1115;
   --bg-2: #0b0d12;
   --panel: #161a22;
@@ -81,6 +84,9 @@
 }
 
 :root[data-theme="light"] {
+  --scrollbar-thumb: rgba(15, 23, 42, 0.22);
+  --scrollbar-track: transparent;
+  --app-bg-tint: 50%;
   --bg: #f5f7fb;
   --bg-2: #eef1f7;
   --panel: #ffffff;
@@ -130,6 +136,11 @@ html, body { margin: 0; padding: 0; height: 100%; }
    without this the gutter appears/disappears between pages and the whole
    layout (content + sticky sidebar/phase bar) jumps on navigation. */
 html { scrollbar-gutter: stable; }
+/* Scrollbars follow the theme. Without this, Windows draws its light default
+   scrollbar inside dark panels (the deepdive graph, code blocks, lists).
+   scrollbar-color is inherited, so this one rule covers every scrolling box. */
+html { scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
+.dd-graph, .guide-code, .dd-pick-list { scrollbar-width: thin; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -299,6 +310,16 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: 
    update is pulled, or when the operator clicks the tile: wiggle → float up to
    the sky and vanish → gently float back down and settle on its spot. */
 #sg-blue { transform-box: fill-box; transform-origin: center center; }
+/* The logo's tile takes the current page's color (the same --ic-* as its
+   sidebar link); pages without one keep the logo blue. */
+body[data-section="projects"]  #sg-blue { fill: var(--ic-projects); }
+body[data-section="scope"]     #sg-blue { fill: var(--ic-scope); }
+body[data-section="workflow"]  #sg-blue { fill: var(--ic-workflow); }
+body[data-section="checklist"] #sg-blue { fill: var(--ic-checklist); }
+body[data-section="endpoints"] #sg-blue { fill: var(--ic-endpoints); }
+body[data-section="deepdives"] #sg-blue { fill: var(--ic-deepdives); }
+body[data-section="notes"]     #sg-blue { fill: var(--ic-notes); }
+body[data-section="findings"]  #sg-blue { fill: var(--ic-findings); }
 #sg-blue.sg-lift { animation: sg-blue-lift 3.4s 1 both; }
 
 @keyframes sg-blue-lift {
@@ -845,10 +866,9 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .sidebar nav a > svg,
 .sidebar nav a > span { position: relative; z-index: 1; }
 .sidebar nav a > svg { flex: 0 0 auto; }
-/* Each link has an identity color exposed via --link-icon. Icons sit at
-   --muted by default so the column reads as calm and neutral, and only
-   light up to their identity color on hover or when the link is the
-   current page (.active). */
+/* Each link has an identity color exposed via --link-icon. Icons show it
+   at rest, softened toward --muted so the column stays calm, and go to the
+   full color on hover or when the link is the current page (.active). */
 .sidebar nav a                     { --link-icon: var(--accent); }
 .sidebar nav a[href$="/projects"]  { --link-icon: var(--ic-projects); }
 .sidebar nav a[href$="/scope"]     { --link-icon: var(--ic-scope); }
@@ -859,7 +879,7 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .sidebar nav a[href$="/findings"]  { --link-icon: var(--ic-findings); }
 .sidebar nav a[href$="/deepdives"] { --link-icon: var(--ic-deepdives); }
 
-.sidebar nav a svg { color: var(--muted); transition: color 0.15s ease; }
+.sidebar nav a svg { color: color-mix(in srgb, var(--link-icon) 74%, var(--muted)); }
 /* The checklist/endpoints links each carry a small texture patch on the
    right — a hint of the page's visual identity rather than a full row
    background. The patch lives in ::after, is fade-masked into the link
@@ -931,10 +951,30 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   border-color: transparent transparent transparent var(--link-icon);
   z-index: 1;
 }
-.sidebar nav a:hover { color: var(--text); background: var(--panel-2); text-decoration: none; }
-.sidebar nav a:hover svg { color: var(--link-icon); }
-.sidebar nav a.active { background: var(--chip); color: var(--text); }
-.sidebar nav a.active svg { color: var(--link-icon); }
+.sidebar nav a:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--link-icon) 9%, var(--panel-2));
+  text-decoration: none;
+}
+/* Hover: the icon shows its full color with a faint glow and the row takes
+   a light tint of the same color — instantly, no fade or movement. */
+.sidebar nav a:hover svg {
+  color: var(--link-icon);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--link-icon) 45%, transparent));
+}
+/* The current page keeps its own color: a stronger tint than hover and a
+   brighter glow. Pressing a link flashes a stronger tint still. */
+.sidebar nav a.active,
+.sidebar nav a.active:hover {
+  background: color-mix(in srgb, var(--link-icon) 17%, var(--panel-2));
+  color: var(--text);
+}
+.sidebar nav a.active svg {
+  color: var(--link-icon);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--link-icon) 60%, transparent));
+}
+.sidebar nav a:active { background: color-mix(in srgb, var(--link-icon) 26%, var(--panel-2)); }
+.sidebar nav a:active svg { color: var(--link-icon); }
 .sidebar-foot {
   margin-top: auto;
   width: 100%;
@@ -4267,6 +4307,7 @@ details.endpoint-card.deepdive-card {
 .dd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
 .dd-actions-sep { flex: 1 1 auto; }
 .dd-actions .inline-form { display: flex; align-items: center; gap: 8px; margin: 0; }
+.dd-delete-form { margin: 0; }
 .dd-reason-form input[type=text] { width: 260px; max-width: 100%; }
 
 .dd-budget-form { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
@@ -4329,3 +4370,244 @@ details.endpoint-card.deepdive-card {
 .dd-modal-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .dd-modal-foot form { margin: 0; }
 .dd-modal-foot form[hidden] { display: none; }
+
+
+/* Deepdives seen from the rest of the app: the facts on an endpoint card, and
+   the read-only digest under the notes. */
+.pill.ep-dd-pill { background: color-mix(in srgb, var(--ic-deepdives) 14%, transparent); color: var(--ic-deepdives); }
+.ep-dd-facts { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ep-dd-fact {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--ok);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ep-dd-fact.is-replaced { opacity: 0.55; border-left-color: var(--muted); }
+.ep-dd-fact-text { flex: 1 1 auto; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.ep-dd-fact-link {
+  flex: 0 1 auto;
+  max-width: 34%;
+  color: var(--ic-deepdives);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notes-digest-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.notes-digest-title { font-weight: 700; color: var(--text); }
+.notes-digest-link { margin-left: auto; color: var(--ic-deepdives); }
+.notes-digest-text {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--ic-deepdives);
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+
+/* Roles (X-Agent-Role): the role letter on an agent tag. */
+.agent-tag-role {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+  padding-left: 4px;
+  margin-left: 1px;
+  border-left: 1px solid currentColor;
+  line-height: 1;
+}
+
+
+/* Agent API docs: a small menu that opens upward from the sidebar foot —
+   planner docs, worker docs, or every call. */
+.sidebar-api-menu { position: relative; margin-bottom: 12px; }
+.sidebar-api-menu > summary.sidebar-api-link { margin-bottom: 0; list-style: none; cursor: pointer; user-select: none; }
+.sidebar-api-menu > summary::-webkit-details-marker { display: none; }
+.sidebar-api-menu > summary::marker { content: ""; }
+.sidebar-api-menu[open] > summary.sidebar-api-link { color: var(--text); border-color: var(--accent); }
+.sidebar-api-chevron { opacity: 0.7; transition: transform 0.15s ease; }
+.sidebar-api-menu:not([open]) .sidebar-api-chevron { transform: rotate(180deg); }
+.sidebar-api-pop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  display: grid;
+  gap: 1px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  animation: sidebar-api-pop-in 0.14s ease-out;
+}
+@keyframes sidebar-api-pop-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.sidebar-api-pop a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  color: var(--text);
+  text-decoration: none;
+}
+.sidebar-api-pop a:hover,
+.sidebar-api-pop a:focus-visible { background: var(--panel-2); text-decoration: none; outline: none; }
+.sap-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+.sap-planner { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sap-worker { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.sap-both { color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); }
+.sap-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.sap-text b { font-size: 12px; font-weight: 600; }
+.sap-text small { font-size: 10.5px; color: var(--muted); }
+
+.sidebar-api-link.active { color: var(--text); border-color: var(--accent); }
+
+/* ---------- Agent guide (GET /api/v1/help, rendered) ---------- */
+.guide-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 18px;
+}
+.guide-roles a.dd-seg-btn { text-decoration: none; }
+.guide-toc { display: flex; flex-wrap: wrap; gap: 6px; }
+.guide-toc a {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  text-decoration: none;
+  transition: color 0.15s, border-color 0.15s;
+}
+.guide-toc a:hover { color: var(--text); border-color: var(--accent); text-decoration: none; }
+.guide-section { scroll-margin-top: 90px; }
+.guide-section h2 { margin: 0 0 12px; }
+.guide-text { max-width: 78ch; font-size: 13.5px; line-height: 1.65; color: var(--text); }
+.guide-text p { margin: 0 0 10px; }
+.guide-text ul, .guide-text ol { margin: 0 0 12px; padding-left: 22px; }
+.guide-text li { margin: 4px 0; }
+.guide-text li > p { margin: 0 0 6px; }
+.guide-text li > ul, .guide-text li > ol { margin: 6px 0 4px; }
+.guide-text h3 { font-size: 13px; margin: 16px 0 8px; }
+.guide-text strong { color: var(--text); font-weight: 650; }
+.guide-text code {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+.guide-text a { color: var(--accent); overflow-wrap: anywhere; }
+.guide-code {
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.guide-code code { padding: 0; border: 0; background: none; font-size: 12px; line-height: 1.6; }
+.guide-calls-note { margin: 12px 0 0; }
+.guide-group {
+  margin: 18px 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.guide-call .opdoc-desc { display: flex; flex-direction: column; gap: 3px; }
+.guide-query { color: var(--muted); }
+.guide-io {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.guide-io b { color: var(--text); font-weight: 600; margin-right: 4px; }
+
+
+/* Delete project: type "delete <name>" to confirm. */
+.delete-project-modal { max-width: 460px; }
+.delete-project-warn { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text); }
+.delete-project-warn code { overflow-wrap: anywhere; font-size: 12px; }
+.delete-project-phrase { color: var(--sp-red); font-size: 12px; }
+.delete-project-modal input[name=confirm] { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.delete-project-modal .btn.danger:disabled { opacity: 0.45; cursor: not-allowed; }
+.delete-project-modal .btn.danger:not(:disabled) { color: #fff; background: var(--sp-red); border-color: var(--sp-red); }
+.delete-project-modal .btn.danger:not(:disabled):hover { filter: brightness(1.08); }
+
+
+/* Background picture (base.html): a fixed layer behind the app, shown in
+   black and white and blurred (done when the picture is chosen), with a tint
+   of the theme's background on top so panels and text stay readable. */
+.app-bg { display: none; }
+:root[data-bg="on"] .app-bg,
+:root[data-bg="on"] .phase-bar {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--bg) var(--app-bg-tint), transparent), color-mix(in srgb, var(--bg) var(--app-bg-tint), transparent)),
+    var(--app-bg-image);
+  background-size: cover;
+  background-position: center;
+}
+:root[data-bg="on"] .app-bg {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+/* The top bar stays opaque (content scrolls under it) but shows the same
+   picture, pinned to the window, so it lines up seamlessly with the rest and
+   the logo sits on the picture too. */
+:root[data-bg="on"] .phase-bar { background-attachment: fixed; }
+.bg-modal .endpoint-modal.is-drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.bg-modal .endpoint-modal.is-drop .bg-preview { border-color: var(--accent); }
+.bg-modal .endpoint-modal { max-width: 420px; }
+.bg-modal-body { display: flex; flex-direction: column; gap: 12px; }
+.bg-preview {
+  height: 170px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-2);
+  background: var(--panel-2) center / cover no-repeat;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bg-preview.has-image { border-style: solid; }
+.bg-preview.has-image > span { display: none; }
+.bg-modal-hint { margin: 0; }
+.bg-modal-error { margin: 0; color: var(--sp-red); }
+.bg-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.bg-browse { cursor: pointer; margin: 0; }

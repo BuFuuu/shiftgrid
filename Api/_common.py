@@ -482,6 +482,24 @@ def next_step_to_action(next_step, project, workflow) -> NextAction:
             why=f"{next_step.remaining} global-scope check(s) remain; focus one, then record its result status + observations (which settles it)",
         )
     if next_step.kind == "test_endpoints":
+        # An endpoint can only be focused once it is in a feature group. When no
+        # endpoint left to test has one (and none is being tested), the next
+        # thing to do is grouping, not testing — say so, or agents wait forever.
+        todo = [e for e in project.endpoints if e.get("status", "todo") == "todo"]
+        ungrouped = [e for e in todo if not e.get("feature_group")]
+        in_progress = any(e.get("status") == "focused" for e in project.endpoints)
+        if ungrouped and len(ungrouped) == len(todo) and not in_progress:
+            return NextAction(
+                action="assign_feature_groups", method="PUT",
+                path=f"/api/v1/endpoint/{ungrouped[0]['id']}/feature-group",
+                why=(
+                    f"{len(ungrouped)} endpoint(s) still need testing, but none is in a feature group "
+                    "yet, and an endpoint can only be focused once it is: create a group "
+                    "(POST /api/v1/feature-groups) or pick one (GET /api/v1/feature-groups), then "
+                    "put each endpoint in a group"
+                ),
+                example_body={"group_id": "<group_id>"},
+            )
         return NextAction(
             action="test_endpoint", method="GET", path="/api/v1/workflow/endpoint-testing/current-step",
             why=f"{next_step.remaining} endpoint(s) still need testing; follow the endpoint-testing steps",

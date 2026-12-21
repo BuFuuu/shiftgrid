@@ -50,10 +50,7 @@
               </form>
             {% endif %}
             <a class="btn" href="{{ url_for('management.backup_project', id=item.id) }}">Backup</a>
-            <form method="post" action="{{ url_for('management.delete_project') }}" onsubmit="return confirm('Really delete this project folder? This cannot be undone.');">
-              <input type="hidden" name="path" value="{{ item.path }}">
-              <button class="btn danger" type="submit">Delete</button>
-            </form>
+            <button class="btn danger" type="button" data-delete-project data-path="{{ item.path }}" data-name="{{ item.name }}">Delete</button>
           </div>
         </article>
       {% endfor %}
@@ -62,4 +59,52 @@
     <p class="muted">No project folders found.</p>
   {% endif %}
 </section>
+
+{# Deleting a project removes its folder for good, so it asks for the phrase
+   "delete <project name>"; the server checks the same phrase. #}
+<div class="endpoint-modal-backdrop" id="delete-project-modal" hidden>
+  <div class="endpoint-modal delete-project-modal" role="dialog" aria-modal="true" aria-labelledby="delete-project-title">
+    <div class="endpoint-modal-head">
+      <h2 id="delete-project-title">Delete project</h2>
+      <button type="button" class="endpoint-modal-close" data-close aria-label="Close">&times;</button>
+    </div>
+    <form method="post" action="{{ url_for('management.delete_project') }}" class="form endpoint-modal-form">
+      <input type="hidden" name="path">
+      <p class="delete-project-warn">This deletes <b data-name></b> and its folder <code data-path></code> for good: workflow, checks, endpoints, deepdives, notes, findings and raw captures. It cannot be undone.</p>
+      <label><span>Type <code class="delete-project-phrase" data-phrase></code> to confirm</span>
+        <input type="text" name="confirm" autocomplete="off" spellcheck="false" required>
+      </label>
+      <div class="actions"><button class="btn danger" type="submit" disabled>Delete project</button></div>
+    </form>
+  </div>
+</div>
+<script>
+  (function () {
+    const modal = document.getElementById('delete-project-modal');
+    if (!modal) return;
+    const form = modal.querySelector('form');
+    const input = form.querySelector('input[name=confirm]');
+    const submit = form.querySelector('button[type=submit]');
+    let phrase = '';
+    function close() { modal.hidden = true; }
+    document.querySelectorAll('[data-delete-project]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        phrase = 'delete ' + btn.dataset.name;
+        form.querySelector('input[name=path]').value = btn.dataset.path;
+        modal.querySelector('[data-name]').textContent = btn.dataset.name;
+        modal.querySelector('[data-path]').textContent = btn.dataset.path;
+        modal.querySelector('[data-phrase]').textContent = phrase;
+        input.value = '';
+        submit.disabled = true;
+        modal.hidden = false;
+        input.focus();
+      });
+    });
+    input.addEventListener('input', function () { submit.disabled = input.value !== phrase; });
+    form.addEventListener('submit', function (e) { if (input.value !== phrase) e.preventDefault(); });
+    modal.querySelector('[data-close]').addEventListener('click', close);
+    modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) close(); });
+  })();
+</script>
 {% endblock %}

@@ -65,6 +65,7 @@ class WorkMixin:
             "note": note,
             "focus": focus,
             "deepdive_id": None,
+            "for_role": "worker",
         }
 
     @staticmethod
@@ -126,6 +127,7 @@ class WorkMixin:
                 agent_id=agent_id,
             )
             item["can_finish_now"] = not finish_blockers
+            item["for_role"] = "any"   # steps are open to planners and workers
             out.append(item)
         return out
 
@@ -203,6 +205,7 @@ class WorkMixin:
                     agent_id=agent_id,
                 )
                 item["deepdive_id"] = dd["id"]
+                item["for_role"] = "planner"
                 out.append(item)
             for intent in dd.get("intents", []):
                 if intent.get("status") not in ("open", "focused"):
@@ -221,7 +224,8 @@ class WorkMixin:
                 out.append(item)
         return out
 
-    def open_work(self, workflow: Workflow, all_phases: bool = False, agent_id: str | None = None) -> list[dict]:
+    def open_work(self, workflow: Workflow, all_phases: bool = False, agent_id: str | None = None,
+                  role: str | None = None) -> list[dict]:
         """Open work an agent could focus next.
 
         Default (GET /work) follows the workflow: open steps of the current
@@ -240,7 +244,14 @@ class WorkMixin:
         order, so parallel agents spread out), then items that can be taken
         but not finished yet
         (e.g. the step that wraps up the endpoint sweep), then items that
-        would be refused."""
+        would be refused.
+
+        role ('planner' or 'worker', from X-Agent-Role) fits the list to the
+        caller. Every item says who does it (`for_role`: planner, worker, or
+        any for workflow steps). A worker gets worker items and steps. A
+        planner gets its own items and steps first, then the worker items as
+        the work to start workers for; on those, can_focus says whether a
+        worker could take the item now. Without a role nothing changes."""
         current = workflow.phase(self.current_phase)
         current_kind = (current or {}).get("kind", "step")
         items: list[dict] = []
@@ -265,6 +276,20 @@ class WorkMixin:
             else:
                 it["recommended"] = it["kind"] == _RESOLVER_KIND.get(ns.kind)
 
+        if role == "worker":
+            items = [it for it in items if it["for_role"] in ("worker", "any")]
+        elif role == "planner":
+            for it in items:
+                if it["for_role"] != "worker":
+                    continue
+                held = it["focused_by"] and (it["focused_by"].get("alias") or it["focused_by"].get("id"))
+                if held:
+                    it["note"] = f"Worker work, focused by {held}."
+                elif it["can_focus"]:
+                    it["note"] = "Worker work: start a worker for it."
+                else:
+                    it["note"] = f"Worker work. {it['note']}".strip()
+
         ids = [p["id"] for p in workflow.phases]
 
         def spread(it):
@@ -287,7 +312,8 @@ class WorkMixin:
                 tier = 0            # what the workflow wants next
             else:
                 tier = 1
-            return (tier, pidx, _WORK_KIND_ORDER.get(it["kind"], 9), spread(it))
+            other_role = 1 if role and it["for_role"] not in (role, "any") else 0
+            return (other_role, tier, pidx, _WORK_KIND_ORDER.get(it["kind"], 9), spread(it))
 
         # Ready work first, then by workflow order. Stable: source order kept.
         items.sort(key=sort_key)

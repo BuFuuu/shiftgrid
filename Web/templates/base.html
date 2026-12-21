@@ -5,17 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block full_title %}{% block title %}Home{% endblock %} - shiftGRID{% endblock %}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-ot.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='deepdives-8') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='bg-3') }}">
   <script>
     (function () {
       const stored = localStorage.getItem('pg-theme');
-      if (stored) document.documentElement.setAttribute('data-theme', stored);
+      document.documentElement.setAttribute('data-theme', stored || 'light');
+      // Background picture (black and white, blurred), kept in this browser.
+      try {
+        const bg = localStorage.getItem('pg-bg');
+        if (bg) {
+          document.documentElement.setAttribute('data-bg', 'on');
+          document.documentElement.style.setProperty('--app-bg-image', 'url("' + bg + '")');
+        }
+      } catch (e) {}
     })();
   </script>
   <script src="{{ url_for('static', filename='live.js', v='workflows-swift-1') }}" defer></script>
   <script src="{{ url_for('static', filename='list-search.js', v='list-search-1') }}" defer></script>
 </head>
-<body>
+<body{% if section is defined and section %} data-section="{{ section }}"{% endif %}>
   <div class="brand">
     <a href="/" class="brand-link" aria-label="shiftGRID home">
       {# Inline logo so the lone blue tile (#sg-blue) is its own clickable element:
@@ -108,6 +116,25 @@
           l12.397,46.6l7.255-1.93c3.812-1.015,6.894-2.365,9.243-4.047c2.349-1.684,4.133-3.756,5.349-6.216
           c1.219-2.458,1.864-5.287,1.941-8.481C480.5,434.767,480.011,431.19,478.96,427.236z"/>
       </svg>
+      <script>
+        (function () {
+          // The logo tile takes the current page's color (style.css). A page
+          // load would just flick to it, so start from the color the previous
+          // page showed (kept for this tab) and fade to the new one.
+          var tile = document.getElementById('sg-blue');
+          if (!tile) return;
+          var KEY = 'sg-logo-fill', to = getComputedStyle(tile).fill, from = null;
+          try { from = sessionStorage.getItem(KEY); sessionStorage.setItem(KEY, to); } catch (e) { return; }
+          if (!from || from === to || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          tile.style.fill = from;
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              tile.style.transition = 'fill 0.7s ease';
+              tile.style.fill = '';
+            });
+          });
+        })();
+      </script>
     </a>
   </div>
   <div class="floating-controls">
@@ -116,6 +143,27 @@
       <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
     </button>
+    <button type="button" id="bg-toggle" class="theme-toggle" aria-label="Background picture" aria-haspopup="dialog" data-tooltip="Background picture">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="app-bg" aria-hidden="true"></div>
+  <div class="endpoint-modal-backdrop bg-modal" id="bg-modal" hidden>
+    <div class="endpoint-modal" role="dialog" aria-modal="true" aria-labelledby="bg-modal-title">
+      <div class="endpoint-modal-head">
+        <h2 id="bg-modal-title">Background picture</h2>
+        <button type="button" class="endpoint-modal-close" data-bg-close aria-label="Close">&times;</button>
+      </div>
+      <div class="bg-modal-body">
+        <div class="bg-preview" data-bg-preview><span class="muted small">Drop a picture here or browse</span></div>
+        <p class="muted small bg-modal-hint">Shown in black and white and softly blurred, behind the whole app. Kept in this browser only.</p>
+        <p class="bg-modal-error small" data-bg-error hidden></p>
+        <div class="bg-modal-actions">
+          <label class="btn primary bg-browse">Browse…<input type="file" accept="image/*" data-bg-file hidden></label>
+          <button type="button" class="btn" data-bg-remove>Remove</button>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="body-wrap">
     {% with msgs = get_flashed_messages() %}
@@ -318,7 +366,7 @@
     }
 
     document.getElementById('theme-toggle').addEventListener('click', function () {
-      const current = document.documentElement.getAttribute('data-theme') || 'dark';
+      const current = document.documentElement.getAttribute('data-theme') || 'light';
       const next = current === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('pg-theme', next);
@@ -329,6 +377,97 @@
       setUiStyle(next);
     });
     setUiStyle(localStorage.getItem('pg-ui-style') || 'plain');
+  </script>
+  <script>
+    (function () {
+      // Background picture: pick an image, turn it black and white, blur it a
+      // little, and keep it in this browser (localStorage) as the app backdrop.
+      const KEY = 'pg-bg';
+      const root = document.documentElement;
+      const modal = document.getElementById('bg-modal');
+      const preview = modal.querySelector('[data-bg-preview]');
+      const errorBox = modal.querySelector('[data-bg-error]');
+      const removeBtn = modal.querySelector('[data-bg-remove]');
+      const fileInput = modal.querySelector('[data-bg-file]');
+
+      function current() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+      function apply(url) {
+        if (url) {
+          root.style.setProperty('--app-bg-image', 'url("' + url + '")');
+          root.setAttribute('data-bg', 'on');
+        } else {
+          root.style.removeProperty('--app-bg-image');
+          root.removeAttribute('data-bg');
+        }
+      }
+      function showPreview() {
+        const url = current();
+        preview.style.backgroundImage = url ? 'url("' + url + '")' : '';
+        preview.classList.toggle('has-image', !!url);
+        removeBtn.disabled = !url;
+      }
+      function setError(msg) { errorBox.textContent = msg || ''; errorBox.hidden = !msg; }
+      function open() { setError(''); showPreview(); modal.hidden = false; }
+      function close() { modal.hidden = true; }
+
+      function process(file) {
+        return new Promise(function (resolve, reject) {
+          const img = new Image();
+          const src = URL.createObjectURL(file);
+          img.onload = function () {
+            URL.revokeObjectURL(src);
+            const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.filter = 'grayscale(1) blur(' + Math.max(3, Math.round(w / 200)) + 'px)';
+            // Draw a little larger than the canvas so the blur has no dark rim.
+            const pad = Math.round(w * 0.04);
+            ctx.drawImage(img, -pad, -pad * h / w, w + 2 * pad, h + 2 * pad * h / w);
+            resolve(canvas.toDataURL('image/jpeg', 0.78));
+          };
+          img.onerror = function () { URL.revokeObjectURL(src); reject(new Error('That file is not an image this browser can read.')); };
+          img.src = src;
+        });
+      }
+
+      document.getElementById('bg-toggle').addEventListener('click', open);
+      modal.querySelector('[data-bg-close]').addEventListener('click', close);
+      modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) close(); });
+      function useFile(file) {
+        if (!file) return;
+        if (file.type && file.type.indexOf('image/') !== 0) { setError('That file is not an image.'); return; }
+        setError('');
+        process(file).then(function (url) {
+          try { localStorage.setItem(KEY, url); }
+          catch (e) { setError('That picture is too large to keep in this browser. Try a smaller one.'); return; }
+          apply(url); showPreview();
+        }).catch(function (e) { setError(e.message); });
+      }
+      fileInput.addEventListener('change', function () {
+        const file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        useFile(file);
+      });
+      // Drag and drop: drop a picture anywhere on the open dialog (or its
+      // backdrop, so a near miss doesn't open the file in the browser).
+      const box = modal.querySelector('.endpoint-modal');
+      let dragDepth = 0;
+      modal.addEventListener('dragenter', function (e) { e.preventDefault(); dragDepth++; box.classList.add('is-drop'); });
+      modal.addEventListener('dragover', function (e) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+      modal.addEventListener('dragleave', function () { if (--dragDepth <= 0) { dragDepth = 0; box.classList.remove('is-drop'); } });
+      modal.addEventListener('drop', function (e) {
+        e.preventDefault(); dragDepth = 0; box.classList.remove('is-drop');
+        useFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+      });
+      removeBtn.addEventListener('click', function () {
+        try { localStorage.removeItem(KEY); } catch (e) {}
+        apply(null); showPreview();
+      });
+    })();
   </script>
 </body>
 </html>

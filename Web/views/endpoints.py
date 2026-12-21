@@ -14,7 +14,13 @@ def endpoints():
     counts = ctx["project"].endpoint_status_counts()
     in_scope = counts["total"] - counts["out-of-scope"]
     page_progress = round(counts["tested"] / in_scope * 100) if in_scope else 0
-    return render_template("endpoints.html", section="endpoints", page_progress=page_progress, **ctx)
+    return render_template(
+        "endpoints.html",
+        section="endpoints",
+        page_progress=page_progress,
+        deepdive_facts=ctx["project"].deepdive_facts_by_endpoint(),
+        **ctx,
+    )
 
 
 @web_bp.post("/project/endpoints")

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from ..endpoints import CHECK_LOG_SKEW_SECONDS
 from .._shared import _now, uuid, _validate_observations, _count_observation_words
+from .digest import facts_by_endpoint, notes_digest
 from .graph import (
     ATTACK_CHAIN_FINAL_STEPS,
     ATTACK_CHAIN_PHASE,
@@ -47,6 +48,14 @@ class DeepdivesMixin:
         if dd is None:
             raise ValueError(f"unknown deepdive {deepdive_id}")
         return dd
+
+    def remove_deepdive(self, deepdive_id: str) -> bool:
+        """Delete a deepdive for good, with its graph, facts and their command
+        logs. Operator only (Web UI); agents close a deepdive with complete or
+        abandon, which keeps the record."""
+        before = len(self.deepdives)
+        self.data["deepdives"] = [d for d in self.deepdives if d["id"] != deepdive_id]
+        return len(self.data["deepdives"]) != before
 
     def _active_deepdive(self, deepdive_id: str) -> dict:
         dd = self._deepdive(deepdive_id)
@@ -480,6 +489,18 @@ class DeepdivesMixin:
         intent.pop("focused_at", None)
         dd["revision"] = int(dd.get("revision", 0)) + 1
         return fact
+
+    # ------------------------------------------------------ rest of shiftGRID
+
+    def deepdive_notes_digest(self) -> str:
+        """Short digest of the deepdives for the agents' notes (generated, read-only)."""
+        return notes_digest(self.deepdives)
+
+    def deepdive_facts_by_endpoint(self) -> dict[str, list[dict]]:
+        return facts_by_endpoint(self.deepdives)
+
+    def deepdive_facts_for_endpoint(self, endpoint_id: str) -> list[dict]:
+        return facts_by_endpoint(self.deepdives).get(endpoint_id, [])
 
     # ---------------------------------------------------------------- workflow
 

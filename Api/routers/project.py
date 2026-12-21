@@ -56,11 +56,13 @@ def get_notes(service: ProjectService = Depends(require_loaded)):
     """Short-term memory for the test — a single text blob the agent should read
     first and refresh as it works. The project itself is the long-term memory.
     Also surfaces the project-wide context/details so the agent has the operator's
-    framing in one read."""
+    framing in one read, and `deepdives`: a read-only digest of what the
+    deepdives are after and have proven (generated, not part of the notes)."""
     p = service.current
     return NotesResponse(
         notes=p.data.get("notes", ""),
         project_info=_project_info_blob(p),
+        deepdives=p.deepdive_notes_digest(),
     )
 
 
@@ -83,7 +85,11 @@ def edit_notes(body: EditNotesRequest, service: ProjectService = Depends(require
     try:
         p.edit_notes(body.old_string, body.new_string)
     except NotesOldStringNotFound as e:
-        raise HTTPException(status_code=400, detail={"error": "old_string_not_found", "message": str(e)})
+        message = str(e)
+        if body.old_string and body.old_string in p.deepdive_notes_digest():
+            message = ("that text is from the read-only `deepdives` digest, which shiftGRID writes; "
+                       "it is not part of `notes` and can't be edited — quote text from `notes` only")
+        raise HTTPException(status_code=400, detail={"error": "old_string_not_found", "message": message})
     except NotesOldStringNotUnique as e:
         raise HTTPException(
             status_code=400,
@@ -95,4 +101,5 @@ def edit_notes(body: EditNotesRequest, service: ProjectService = Depends(require
     return NotesResponse(
         notes=p.data.get("notes", ""),
         project_info=_project_info_blob(p),
+        deepdives=p.deepdive_notes_digest(),
     )

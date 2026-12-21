@@ -13,6 +13,18 @@
     </div>
   </form>
 </section>
+{% if deepdive_digest %}
+{# Read-only: shiftGRID generates this from the deepdives on every read and
+   hands it to agents next to the notes (GET /api/v1/notes `deepdives`). #}
+<section class="panel notes-digest">
+  <div class="notes-digest-head">
+    <span class="notes-digest-title">Deepdives</span>
+    <span class="muted small">kept by shiftGRID · read-only · agents read it next to these notes</span>
+    <a class="notes-digest-link small" href="{{ url_for('web.deepdives') }}">Open deepdives</a>
+  </div>
+  <pre class="notes-digest-text">{{ deepdive_digest.split('\n', 1)[1] if '\n' in deepdive_digest else deepdive_digest }}</pre>
+</section>
+{% endif %}
 <script>
   (function () {
     var area = document.getElementById('notes-textarea');

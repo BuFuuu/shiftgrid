@@ -6,15 +6,17 @@ API.
 
 **It's a platform:** use the pieces in any order (the workflow order works best).
 
-**Skills (optional).** Two ready-made skills wrap this guide: `shiftgrid-agent`
-(you run the tools yourself) and `shiftgrid-manager` (you delegate the testing
-to subagents). Get them from
+**Skills (optional).** Three ready-made skills wrap this guide: `shiftgrid-agent`
+(you do everything yourself), `shiftgrid-planner` and `shiftgrid-worker` (see
+Roles). Get them from
 https://github.com/BuFuuu/shiftgrid/tree/main/Skills — they are convenience
 wrappers, and everything they describe is here.
 
 **Identify yourself first.** shiftGRID is worked concurrently, so every request
 must carry `X-Agent-Id` and `X-Agent-Alias` headers (calls without them are
 rejected). `GET /api/v1/agent-id` mints an id. Do that before anything else.
+Planners and workers also send `X-Agent-Role` (see Roles); without it you may do
+everything.
 
 Start here: `GET /api/v1/workflow/now` — the current step's full detail and the
 next action to take. There are different phases like recon, checklist-work,
@@ -74,7 +76,8 @@ nothing to choose). Per step:
    ISO-8601 with milliseconds), `title` (the ~10-word *why*), `command` (the exact
    line). The operator audits it. Scripts you wrote go in as an uploaded file
    referenced by its hash, not pasted inline (see docs).
-6. When `phase_complete=true`: `POST /api/v1/workflow/advance`. (A multi-run
+6. When `phase_complete=true`: `POST /api/v1/workflow/advance` (planners and
+   general agents). (A multi-run
    phase resets its steps to pending and loops instead — the `next` hint shows
    `(run N/M)`.)
 
@@ -90,6 +93,35 @@ that's how you take it (there is no claim call). Prefer items with
 refused right now (the `note` says why). The list is ordered for you: what you
 already hold, then what the workflow recommends, then other ready work. When
 nothing is left to take, follow `next` (advance, or wait for the operator).
+Every item says who does it (`for_role`: `planner`, `worker`, or `any` for
+steps). With `X-Agent-Role` the list fits your role: workers see worker items
+and steps; planners see their own items and steps first, then worker items to
+start workers for (`can_focus` says if a worker could take one now).
+
+# Roles
+
+Optional. Without `X-Agent-Role` you are a general agent and may do everything
+(humans in the Web UI too). With it, shiftGRID splits the API in two:
+
+- **`planner`** plans and decides, but never tests: advance phases, set phase
+  context and runs, create, accept, dismiss and abandon deepdives, reason about
+  them, set their budget, reopen endpoints, move them out of scope, delete
+  endpoints, feature groups and findings. A planner never sees tool output: it starts
+  workers and reads their observations, facts and the notes.
+- **`worker`** tests, but never plans: focus and finish checks, endpoints and
+  deepdive intents, upload raw captures and scripts, send `command_log`. Start
+  one worker per item (one step, check, endpoint or intent); it reports back
+  through the item's observations and ends.
+- **Both:** every read, `/work`, notes, findings, adding an endpoint you
+  discovered, editing an endpoint's type and observations, creating feature
+  groups and putting endpoints in them, suggesting a deepdive, and workflow
+  steps. A planner works a step itself when it needs no tools (or needs
+  planner calls, like setting runs), and starts a worker for it otherwise. A
+  planner never sends `command_log`.
+
+A call outside your role is refused with 403 `role_not_allowed`; the message
+names the role it belongs to. An unknown role value is refused with 400.
+`GET /api/v1/help` with the header lists only the calls your role may make.
 
 # Checklist
 
@@ -158,10 +190,10 @@ A deepdive follows one lead in depth (e.g. an attack chain): a graph from an
 directions to explore; each explored intent yields one **fact**. The work shows
 up in `GET /api/v1/work`:
 
-- **Explore** (`intent` items): `POST /api/v1/deepdive/{id}/intent/{intent_id}/focus`,
+- **Explore** (`intent` items, worker work): `POST /api/v1/deepdive/{id}/intent/{intent_id}/focus`,
   do the work, then `POST …/intent/{intent_id}/fact` with `text` (one confirmed
   observation) and the `command_log`. Exactly one fact per intent.
-- **Reason** (`deepdive_reason` items): `POST /api/v1/deepdive/{id}/reason/focus`
+- **Reason** (`deepdive_reason` items, planner work): `POST /api/v1/deepdive/{id}/reason/focus`
   (one agent at a time), read `GET /api/v1/deepdive/{id}`, then
   `POST /api/v1/deepdive/{id}/reason` with new `intents` (each `from_facts`), the
   `plan`, intents to drop, or `complete` with the `proof_fact_ids`.
@@ -188,7 +220,9 @@ creation; `PUT /api/v1/deepdive/{id}/max-intents` raises it).
 transition; update with `PATCH`. Markdown. They're more than a log: an overview
 of the target, its vulnerabilities, and the risk model the app cares about —
 the central source of information that transcends steps, phases, checks, and
-tests, and supports decisions along the way.
+tests, and supports decisions along the way. The response also carries
+`deepdives`: a read-only digest of what each deepdive is after and has proven.
+shiftGRID writes it; it is not part of `notes`, so never quote it in an edit.
 
 # Findings
 

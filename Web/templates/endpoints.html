@@ -213,6 +213,8 @@
                   <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="9" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                 </button>
                 {{ agent_tags(a.focused_by, a.done_by) }}
+                {% set ep_facts = deepdive_facts.get(a.id, []) %}
+                {% if ep_facts %}<span class="pill ep-dd-pill" data-tooltip="Deepdive facts about this endpoint">{{ ep_facts | length }} fact{{ '' if ep_facts | length == 1 else 's' }}</span>{% endif %}
                 <span class="muted small">{{ recorded.count }}/{{ total }} checks recorded</span>
               </div>
             </summary>
@@ -376,6 +378,25 @@
                   {% endfor %}
                   </ul>
                 </div>
+              </details>
+              {% endif %}
+
+              {% if ep_facts %}
+              <details class="endpoint-checks-fold endpoint-dd-fold" data-fold-id="dd-{{ a.id }}">
+                <summary class="endpoint-checks-summary">
+                  <svg class="endpoint-checks-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+                  <span>Deepdive facts</span>
+                  <span class="endpoint-checks-count">{{ ep_facts | length }}</span>
+                </summary>
+                <ul class="ep-dd-facts">
+                  {% for f in ep_facts %}
+                    <li class="ep-dd-fact{% if f.replaced_by %} is-replaced{% endif %}">
+                      <span class="dd-node-id">{{ f.fact_id }}</span>
+                      <span class="ep-dd-fact-text">{{ f.text }}{% if f.replaced_by %} <span class="muted small">(replaced by {{ f.replaced_by }})</span>{% endif %}</span>
+                      <a class="ep-dd-fact-link small" href="{{ url_for('web.deepdives') }}#deepdive-{{ f.deepdive_id }}" title="Open the deepdive ({{ f.deepdive_status }})">{{ f.deepdive_title }}</a>
+                    </li>
+                  {% endfor %}
+                </ul>
               </details>
               {% endif %}
             </div>

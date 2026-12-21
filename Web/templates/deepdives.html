@@ -18,6 +18,14 @@
 {% endif %}
 {%- endmacro %}
 
+{% macro dd_delete(dd) -%}
+<form method="post" action="{{ url_for('web.delete_deepdive', deepdive_id=dd.id) }}" class="dd-delete-form">
+  <button class="btn danger icon-btn" type="submit" title="Delete deepdive" aria-label="Delete deepdive" onclick="return confirm('Delete this deepdive? Its graph, facts and command logs are removed for good.');">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+  </button>
+</form>
+{%- endmacro %}
+
 {% macro endpoint_pick() -%}
 {% if project.endpoints %}
 <details class="dd-pick">
@@ -212,6 +220,8 @@
             <input type="text" name="reason" required placeholder="Why dismiss it?" aria-label="Reason for dismissing">
             <button class="btn small" type="submit">Dismiss</button>
           </form>
+          <span class="dd-actions-sep" aria-hidden="true"></span>
+          {{ dd_delete(dd) }}
         </div>
       {% elif dd.status == 'active' %}
         <div class="dd-actions">
@@ -228,6 +238,12 @@
             <input type="text" name="reason" required placeholder="Why abandon it?" aria-label="Reason for abandoning">
             <button class="btn small" type="submit" onclick="return confirm('Abandon this deepdive? Open intents are dropped.');">Abandon</button>
           </form>
+          {{ dd_delete(dd) }}
+        </div>
+      {% else %}
+        <div class="dd-actions">
+          <span class="dd-actions-sep" aria-hidden="true"></span>
+          {{ dd_delete(dd) }}
         </div>
       {% endif %}
     </div>

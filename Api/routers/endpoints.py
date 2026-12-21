@@ -8,6 +8,7 @@ from Application import ProjectService
 from Domain import RunAgainError
 
 from ..deps import require_loaded, require_agent, Agent
+from ..roles import endpoint_status_owner, role_error
 from ..schemas import (
     AddEndpointRequest,
     Endpoint,
@@ -50,7 +51,11 @@ def get_endpoint(endpoint_id: str, service: ProjectService = Depends(require_loa
     endpoint = p.get_endpoint(endpoint_id)
     if endpoint is None:
         raise HTTPException(status_code=404, detail=f"unknown endpoint {endpoint_id}")
-    return EndpointDetail(**endpoint, checklist_links=p.checklist_links_for_endpoint(endpoint_id))
+    return EndpointDetail(
+        **endpoint,
+        checklist_links=p.checklist_links_for_endpoint(endpoint_id),
+        deepdive_facts=p.deepdive_facts_for_endpoint(endpoint_id),
+    )
 
 
 @router.post("/endpoint", response_model=Endpoint, status_code=201)
@@ -80,6 +85,17 @@ def update_endpoint(
     Dedicated shortcuts: POST .../focus, .../unfocus, .../checks-adjusted, .../finish,
     .../reopen."""
     p = service.current
+    # Roles: type and observations are open to both roles; a status move
+    # belongs to the same role as its dedicated call (Api.roles).
+    existing_ep = p.get_endpoint(endpoint_id)
+    if agent.role and body.status is not None and existing_ep is not None:
+        current_status = existing_ep.get("status") or "todo"
+        owner = endpoint_status_owner(current_status, body.status)
+        if owner is not None and owner != agent.role:
+            raise role_error(
+                agent.role, owner,
+                f"moving endpoint {endpoint_id} from {current_status} to {body.status}",
+            )
     # Read-before-overwrite: refuse to clobber an existing observation unless the
     # agent echoed back the text it last read (see _guard_observation_overwrite).
     if body.observations is not None:

@@ -106,6 +106,16 @@ def dismiss_deepdive(deepdive_id):
     return _act(deepdive_id, lambda p: p.dismiss_deepdive(deepdive_id, request.form.get("reason", ""), OPERATOR_AGENT))
 
 
+@web_bp.post("/project/deepdive/<deepdive_id>/delete")
+@require_loaded
+def delete_deepdive(deepdive_id):
+    s = service()
+    project = s.current
+    project.remove_deepdive(deepdive_id)
+    s.save(project)
+    return redirect(url_for("web.deepdives"))
+
+
 @web_bp.post("/project/deepdive/<deepdive_id>/abandon")
 @require_loaded
 def abandon_deepdive(deepdive_id):

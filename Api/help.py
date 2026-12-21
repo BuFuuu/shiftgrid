@@ -9,11 +9,15 @@ time with a flat, token-efficient per-endpoint listing rendered from the live
 OpenAPI spec. Templates without the token (e.g. the default) get no
 listing.
 """
+import copy
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi.openapi.docs import get_swagger_ui_html
 from pydantic import BaseModel
+
+from .roles import ROLES, owner_of_call, parse_role
 
 ENDPOINTS_TOKEN = "{{ENDPOINTS}}"
 
@@ -58,9 +62,17 @@ If you know you are a **subagent** (shorter-lived, more temporal), do not touch
 `.shiftgrid-agent-id`. Instead create your own file at
 `/tmp/.shiftgrid-agent-id-<uuid>` with the same two lines (id on line 1, alias
 on line 2), and use those values in your headers.
+
+## Role (optional)
+If you were started as a **planner** or a **worker**, also send
+`X-Agent-Role: planner` or `X-Agent-Role: worker` on every request. Planners
+plan and decide but never test; workers test but never plan or decide. Calls
+that belong to the other role are refused (403). Without the header you are a
+general agent and may do everything. See the Roles section of `GET /api/v1/help`.
 """
 
 _DEFAULT_TEMPLATE = (Path(__file__).resolve().parent / "help.md").read_text(encoding="utf-8")
+DEFAULT_HELP_TEMPLATE = _DEFAULT_TEMPLATE
 
 
 class HelpResponse(BaseModel):
@@ -81,7 +93,7 @@ class AgentIdResponse(BaseModel):
 # Per-endpoint listing for {{ENDPOINTS}}: rendered from the OpenAPI spec on
 # first request, then cached for the process lifetime.
 
-_api_description_cache: str | None = None
+_api_description_cache: dict[str | None, str] = {}
 
 
 def _ad_resolve_ref(schema: dict, root: dict) -> tuple[dict, str | None]:
@@ -175,11 +187,13 @@ def _top_segment(path: str) -> str:
     return parts[0] if parts else ""
 
 
-def _render_api_description(spec: dict) -> str:
+def _render_api_description(spec: dict, role: str | None = None) -> str:
     """Endpoint lines grouped by top-level path segment. Each line:
 
         METHOD /path?query  body: ...  -> ResponseType  - summary
-    """
+
+    With a role ('planner' or 'worker'), calls that belong to the other role
+    (Api.roles) are left out."""
     lines: list[str] = []
     paths = spec.get("paths") or {}
     prev_group: str | None = None
@@ -192,6 +206,9 @@ def _render_api_description(spec: dict) -> str:
         for method in ("get", "post", "put", "patch", "delete"):
             op = methods.get(method)
             if not op:
+                continue
+            owner = owner_of_call(method, path)
+            if role is not None and owner is not None and owner != role:
                 continue
             if first_in_group and not emitted_for_path and lines:
                 lines.append("")
@@ -213,11 +230,47 @@ def _render_api_description(spec: dict) -> str:
     return "\n".join(lines)
 
 
-def _endpoint_listing(spec_provider) -> str:
-    global _api_description_cache
-    if _api_description_cache is None:
-        _api_description_cache = _render_api_description(spec_provider())
-    return _api_description_cache
+def _endpoint_listing(spec_provider, role: str | None = None) -> str:
+    if role not in _api_description_cache:
+        _api_description_cache[role] = _render_api_description(spec_provider(), role)
+    return _api_description_cache[role]
+
+
+def help_parts(api_app, role: str | None = None) -> tuple[str, str, str]:
+    """The agent guide as GET /api/v1/help builds it for `role`, in three
+    parts: the text before the endpoint listing, the listing (only the calls
+    the role may make), and the text after it. Used by the operator UI."""
+    template = getattr(api_app.state, "help_template", _DEFAULT_TEMPLATE)
+    if ENDPOINTS_TOKEN not in template:
+        return template, "", ""
+    before, after = template.split(ENDPOINTS_TOKEN, 1)
+    return before, _endpoint_listing(api_app.openapi, role), after
+
+
+def _role_spec(spec: dict, role: str) -> dict:
+    """The OpenAPI spec cut down to the calls `role` may make: calls that
+    belong to the other role (Api.roles) are left out."""
+    out = copy.deepcopy(spec)
+    paths = {}
+    for path, ops in out.get("paths", {}).items():
+        kept = {m: op for m, op in ops.items()
+                if owner_of_call(m, path) in (None, role)}
+        if kept:
+            paths[path] = kept
+    out["paths"] = paths
+    info = out.setdefault("info", {})
+    info["title"] = f"{info.get('title', 'shiftGRID API')} — {role}"
+    info["description"] = (
+        f"Only the calls a **{role}** may make. Send `X-Agent-Role: {role}` with "
+        "`X-Agent-Id` and `X-Agent-Alias`.\n\n" + info.get("description", "")
+    )
+    return out
+
+
+def _known_role(role: str) -> str:
+    if role not in ROLES:
+        raise HTTPException(status_code=404, detail=f"no docs for role {role!r}; use planner or worker")
+    return role
 
 
 def build_help_router(help_template: str = _DEFAULT_TEMPLATE) -> APIRouter:
@@ -226,12 +279,31 @@ def build_help_router(help_template: str = _DEFAULT_TEMPLATE) -> APIRouter:
     router = APIRouter()
 
     @router.get("/help", response_model=HelpResponse)
-    def api_help(request: Request) -> HelpResponse:
-        """Front door for agents. Always start here."""
+    def api_help(request: Request, x_agent_role: str | None = Header(default=None)) -> HelpResponse:
+        """Front door for agents. Always start here. With X-Agent-Role, the
+        endpoint listing shows only the calls your role may make."""
+        role = parse_role(x_agent_role)
         body = help_template
         if ENDPOINTS_TOKEN in body:
-            body = body.replace(ENDPOINTS_TOKEN, _endpoint_listing(request.app.openapi))
+            listing = _endpoint_listing(request.app.openapi, role)
+            if role is not None:
+                listing = f"(Only the calls a {role} may make.)\n\n{listing}"
+            body = body.replace(ENDPOINTS_TOKEN, listing)
         return HelpResponse(help=body)
+
+    @router.get("/openapi-{role}.json", include_in_schema=False)
+    def role_openapi(role: str, request: Request) -> dict:
+        """The OpenAPI spec with only the calls this role may make."""
+        return _role_spec(request.app.openapi(), _known_role(role))
+
+    @router.get("/docs/{role}", include_in_schema=False)
+    def role_docs(role: str):
+        """Interactive docs (Swagger UI) for one role: planner or worker."""
+        _known_role(role)
+        return get_swagger_ui_html(
+            openapi_url=f"/api/v1/openapi-{role}.json",
+            title=f"shiftGRID API — {role}",
+        )
 
     @router.get("/agent-id", response_model=AgentIdResponse)
     def api_agent_id() -> AgentIdResponse:

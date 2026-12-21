@@ -11,7 +11,7 @@
    done_by = who finished it. Both are {id, alias} dicts or falsy. Agents set these
    via the API (their X-Agent-Id/alias); the operator's UI actions tag as 'op'. #}
 {% macro agent_tags(focused_by=None, done_by=None) -%}
-{% if focused_by %}<span class="agent-tag agent-tag--focused" data-tooltip="Focused by {{ focused_by.alias }} (id {{ focused_by.id }})"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>{{ focused_by.alias }}</span>{% endif %}{% if done_by %}<span class="agent-tag agent-tag--done" data-tooltip="Done by {{ done_by.alias }} (id {{ done_by.id }})"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>{{ done_by.alias }}</span>{% endif %}
+{% if focused_by %}<span class="agent-tag agent-tag--focused" data-tooltip="Focused by {{ focused_by.alias }} ({% if focused_by.role %}{{ focused_by.role }}, {% endif %}id {{ focused_by.id }})"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>{{ focused_by.alias }}{% if focused_by.role %}<span class="agent-tag-role">{{ focused_by.role[0] | upper }}</span>{% endif %}</span>{% endif %}{% if done_by %}<span class="agent-tag agent-tag--done" data-tooltip="Done by {{ done_by.alias }} ({% if done_by.role %}{{ done_by.role }}, {% endif %}id {{ done_by.id }})"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>{{ done_by.alias }}{% if done_by.role %}<span class="agent-tag-role">{{ done_by.role[0] | upper }}</span>{% endif %}</span>{% endif %}
 {%- endmacro %}
 
 {# Bottom-right "Try harder" pill toggle, scoped to one page's items. `scope` is
@@ -99,6 +99,7 @@
 {%- elif s == 'endpoints' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>
 {%- elif s == 'deepdives' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5.5" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9l3 3-3 3-3-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="18.5" cy="18.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.3 7.3l3.1 3.1M13.6 13.6l3.1 3.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
 {%- elif s == 'notes' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h7M9 17h5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
+{%- elif s == 'agent_guide' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5zM9 8h7M9 12h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
 {%- elif s == 'findings' %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-1.5L12 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
 {%- endif %}
 {%- endmacro %}
@@ -216,10 +217,49 @@
         <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span>Operator docs</span>
       </a>
-      <a href="//{{ request.host.split(':')[0] }}:{{ api_port }}/api/v1/docs" class="sidebar-api-link" target="_blank" rel="noreferrer">
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <span>Agent API docs</span>
-      </a>
+      {% set api_base = '//' ~ request.host.split(':')[0] ~ ':' ~ api_port ~ '/api/v1' %}
+      <details class="sidebar-api-menu" id="agent-docs-menu">
+        <summary class="sidebar-api-link" aria-haspopup="menu">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M11 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Agent API docs</span>
+          <svg class="sidebar-api-chevron" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><polyline points="6 15 12 9 18 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="sidebar-api-pop" role="menu" aria-label="Agent API docs">
+          <a role="menuitem" href="{{ api_base }}/docs/planner" target="_blank" rel="noreferrer">
+            <span class="sap-badge sap-planner" aria-hidden="true">P</span>
+            <span class="sap-text"><b>Planner</b><small>plans and decides</small></span>
+          </a>
+          <a role="menuitem" href="{{ api_base }}/docs/worker" target="_blank" rel="noreferrer">
+            <span class="sap-badge sap-worker" aria-hidden="true">W</span>
+            <span class="sap-text"><b>Worker</b><small>tests one item</small></span>
+          </a>
+          <a role="menuitem" href="{{ api_base }}/docs" target="_blank" rel="noreferrer">
+            <span class="sap-badge sap-both" aria-hidden="true"><svg viewBox="0 0 24 24" width="11" height="11"><path d="M12 3l9 5-9 5-9-5z M3 13l9 5 9-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="sap-text"><b>Both</b><small>every call</small></span>
+          </a>
+        </div>
+      </details>
+      <details class="sidebar-api-menu" id="agent-guide-menu">
+        <summary class="sidebar-api-link{% if section == 'agent_guide' %} active{% endif %}" aria-haspopup="menu">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5zM9 8h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Agent guide</span>
+          <svg class="sidebar-api-chevron" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><polyline points="6 15 12 9 18 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="sidebar-api-pop" role="menu" aria-label="Agent guide">
+          <a role="menuitem" href="{{ url_for('web.agent_guide', role='planner') }}">
+            <span class="sap-badge sap-planner" aria-hidden="true">P</span>
+            <span class="sap-text"><b>Planner</b><small>plans and decides</small></span>
+          </a>
+          <a role="menuitem" href="{{ url_for('web.agent_guide', role='worker') }}">
+            <span class="sap-badge sap-worker" aria-hidden="true">W</span>
+            <span class="sap-text"><b>Worker</b><small>tests one item</small></span>
+          </a>
+          <a role="menuitem" href="{{ url_for('web.agent_guide') }}">
+            <span class="sap-badge sap-both" aria-hidden="true"><svg viewBox="0 0 24 24" width="11" height="11"><path d="M12 3l9 5-9 5-9-5z M3 13l9 5 9-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="sap-text"><b>Both</b><small>a general agent</small></span>
+          </a>
+        </div>
+      </details>
       <button type="button" class="sidebar-copy-btn" id="copy-project-folder" title="Copy path" aria-label="Copy path">
         <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="9" y="9" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span id="project-folder-path">{{ project_folder }}</span>
@@ -228,7 +268,7 @@
   </aside>
 
   <main class="content {% block content_class %}{% endblock %}">
-    {% set _titles = {'workflow': 'Workflow', 'checklist': 'Checklist', 'endpoints': 'Endpoints', 'deepdives': 'Deepdives', 'notes': 'Notes', 'findings': 'Findings', 'operator_docs': 'Operator actions'} %}
+    {% set _titles = {'workflow': 'Workflow', 'checklist': 'Checklist', 'endpoints': 'Endpoints', 'deepdives': 'Deepdives', 'notes': 'Notes', 'findings': 'Findings', 'operator_docs': 'Operator actions', 'agent_guide': 'Agent guide'} %}
     {% set hdr = namespace(title=_titles.get(section, ''), icon='') %}
     {% for item in extra_nav %}{% if item.section == section %}{% set hdr.title = item.label %}{% set hdr.icon = item.icon %}{% endif %}{% endfor %}
     {% if hdr.title %}
@@ -541,6 +581,29 @@
     requestAnimationFrame(function () {
       restoreOrCenter();
       updatePhaseArrows();
+    });
+  })();
+  (function () {
+    // Sidebar menus (Agent API docs, Agent guide): one open at a time; close
+    // on a pick, an outside click or Escape.
+    const menus = Array.prototype.slice.call(document.querySelectorAll('.sidebar-api-menu'));
+    if (!menus.length) return;
+    menus.forEach(function (menu) {
+      menu.addEventListener('toggle', function () {
+        if (menu.open) menus.forEach(function (m) { if (m !== menu) m.open = false; });
+      });
+      menu.querySelectorAll('.sidebar-api-pop a').forEach(function (a) {
+        a.addEventListener('click', function () { menu.open = false; });
+      });
+    });
+    document.addEventListener('click', function (e) {
+      menus.forEach(function (m) { if (m.open && !m.contains(e.target)) m.open = false; });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      menus.forEach(function (m) {
+        if (m.open) { m.open = false; m.querySelector('summary').focus(); }
+      });
     });
   })();
   (function () {

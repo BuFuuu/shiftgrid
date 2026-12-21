@@ -1,18 +1,19 @@
 ---
 name: shiftgrid-agent
-description: Drive a shiftGRID penetration test yourself, running the tools directly. Use when the user asks to work on, continue, or run a pentest tracked in shiftGRID — usually reachable at http://localhost:8001/api/v1 — and you are doing the hands-on testing rather than delegating it to subagents.
+description: Drive a shiftGRID penetration test yourself, planning and running the tools directly. Use when the user asks to work on, continue, or run a pentest tracked in shiftGRID — usually reachable at http://localhost:8001/api/v1 — as one agent doing everything, not split into a planner and workers.
 ---
 
-# shiftGRID — direct testing agent
+# shiftGRID — general agent
 
 shiftGRID is a runner for an **authorized, scoped penetration test**. A human
 operator owns and curates the scope in a Web UI; you drive the test through a
 small HTTP API (by default `http://localhost:8001/api/v1`). You never expand
 scope yourself — you work what the operator has put in front of you.
 
-In this mode **you do the testing directly**: you run the tools and you record
-the results. If you would rather orchestrate and let subagents run the tools,
-use the `shiftgrid-manager` skill instead.
+In this mode **you do everything**: you plan, run the tools and record the
+results. You send no `X-Agent-Role` header, so every call is open to you. If the
+work is split instead, use `shiftgrid-planner` (plans, never tests) or
+`shiftgrid-worker` (tests one item, never plans).
 
 ## Start
 
@@ -21,16 +22,17 @@ use the `shiftgrid-manager` skill instead.
    short alias. Send `X-Agent-Id` and `X-Agent-Alias` on **every** request — the
    test is worked concurrently, so your id is how your claims are tracked.
 2. **Read the live guide.** `GET /api/v1/help` is the authoritative protocol:
-   one section per page (Workflow, Checklist, Endpoints, Notes, Findings, Scope)
-   plus the exact request shapes. Follow it over this summary wherever they
-   differ — this skill is only the mindset.
+   one section per page (Workflow, Checklist, Endpoints, Deepdives, Notes,
+   Findings, Scope) plus the exact request shapes. Follow it over this summary
+   wherever they differ — this skill is only the mindset.
 
 ## The loop
 
 1. `GET /api/v1/notes` — the running, project-wide context. Read it first.
-2. `GET /api/v1/workflow/now` — the current step and the recommended next call.
-   Follow the `next` hint and work the steps in the order given.
-3. **Claim before you work.** Set the item to `focused` before you start, so
+2. `GET /api/v1/work` — the open work, ordered for you, each item with the
+   `focus` call that takes it. When nothing is left, follow its `next` hint
+   (advance the phase, or wait for the operator).
+3. **Claim before you work.** Make the item's `focus` call before you start, so
    other agents and the operator see it is taken. You can focus several steps in
    the current phase and work them in any order — just stay within one phase at a
    time; for a global check or an endpoint, hold one at a time.

@@ -32,7 +32,7 @@ After start:
 
 Projects are stored in `~/shiftgrid-projects`.
 
-**Optional:** for a quicker start your agent can use a ready-made skill — `shiftgrid-agent` (it tests directly) or `shiftgrid-manager` (it delegates to subagents), both in the [`Skills/`](Skills) folder. Not required: pointing an agent at the API is enough.
+**Optional:** for a quicker start your agent can use a ready-made skill — `shiftgrid-agent` (one agent plans and tests), or `shiftgrid-planner` with `shiftgrid-worker` (the planner never runs tools and starts one worker per item), all in the [`Skills/`](Skills) folder. Not required: pointing an agent at the API is enough.
 
 **From source:** clone the repo, run `pip install -r requirements.txt` in a venv, then `python app.py`.
 
@@ -56,11 +56,21 @@ Projects are stored in `~/shiftgrid-projects`.
 
 The tool is independent of the workflows, checklists, agents, and models you use. As a result, a simple workflow using a low-cost model can produce dramatically different output from a more detailed workflow using premium models running concurrently.
 
-# Security model
-This is a local application bound to 127.0.0.1. One port is used for the API (agent access) and one port for the web UI (human operator access). Separation of agent and human operator privileges is enforced through the port. Human operator authentication is provided by the operating system. Do not expose these ports to the wider network.
-
-**Admin agents:** by default agents cannot create or switch projects or set scope, that stays with the human operator in the web UI. Starting shiftGRID with `ALLOW_ADMIN_AGENTS=true` lets agents do this over the API (`/api/v1/projects`). That breaks the operator/agent separation above, so only enable it when you trust the agent with scope. The startup banner shows a red warning while it is on.
-
 # Technical details
 
 A screen recording of a real run, from the agent's terminal to the web UI: [technical-details.gif](Media/technical-details.gif) · [shiftGRID demo on X](https://x.com/_shiftgrid/status/2083610857854931267)
+
+shiftGRID runs on two local ports: a web UI for the human operator and an API for agents. Agents start at `/api/v1/help`; the full spec is at `/api/v1/openapi.json`. Several agents can work one project at once, so every request carries `X-Agent-Id` and `X-Agent-Alias` headers.
+
+**The loop.** `GET /api/v1/workflow/now` returns the current step, and most responses carry a `next` hint naming the recommended call. Before working on a step, check or endpoint, an agent claims it by setting it to `focused`, so nobody duplicates work. Each commit (step done, check result, endpoint finished) carries observations (max 200 words), a `command_log` of timestamped commands for the operator to audit and, if the project requires it, a diff to the notes page. Raw tool output and screenshots are uploaded as files.
+
+**The pieces.**
+- **Workflow:** phases (recon, checklist work, endpoint testing, free testing, ...) made of steps, defined in a workflow.json. Runs repeat a phase for deeper coverage.
+- **Checklist:** global checks with precise results: passed, vulnerable, warning, failed or not applicable.
+- **Endpoints:** each target walks a guarded state machine (`todo → focused → checks decided → tested`). Every assigned check needs a decision and, if run, a live command log.
+- **Deepdives:** follow one lead from an origin (what is known) to a goal (what to prove). Each explored intent yields exactly one fact; the planner reasons over the facts until one proves the goal.
+- **Notes, findings, scope:** project-wide memory, findings written along the way, and scope owned by the operator.
+
+**Roles (optional).** Without a role header an agent may do everything. With `X-Agent-Role: planner` it plans and decides but never runs tools. Planners never see tool output either, so their context window stays uncluttered and they stay focused. A `worker` tests one item and reports back. `GET /api/v1/work` lists the open work that fits the role.
+
+**Skills (optional).** Three ready-made skills in [`Skills/`](Skills) wrap the API guide: [`shiftgrid-agent`](Skills/shiftgrid-agent/SKILL.md) plans and tests on its own, [`shiftgrid-planner`](Skills/shiftgrid-planner/SKILL.md) steers the test and starts one [`shiftgrid-worker`](Skills/shiftgrid-worker/SKILL.md) per item. They are convenience wrappers: pointing an agent at `/api/v1/help` is enough.

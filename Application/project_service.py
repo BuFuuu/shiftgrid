@@ -310,7 +310,7 @@ class ProjectService:
             "details": "",
             "notes": self._notes_template,
             "notes_required": True,
-            "multi_agent": True,
+            "multi_agent": False,
             "created_at": _now(),
             "updated_at": _now(),
         }

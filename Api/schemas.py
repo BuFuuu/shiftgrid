@@ -33,7 +33,7 @@ class StrictRequest(BaseModel):
 class AgentTag(BaseModel):
     """Who focused / finished an item. Stamped from the caller's
     X-Agent-Id / X-Agent-Alias headers (see Api.deps.Agent); `role` from the
-    optional X-Agent-Role header."""
+    X-Agent-Role header."""
 
     id: str
     alias: str

@@ -13,7 +13,7 @@
    spectrum, so they share the exact same colours:
 
      • Sidebar links / page-header icons  ->  --ic-*  (full nine-hue spread)
-     • Engagement (workflow) types        ->  blue / teal / orange / magenta
+     • Engagement (workflow) types        ->  blue / teal / orange
      • Finding severity (ordered scale)   ->  see below
 
    Severity is the one place colour must read intuitively (cool -> hot):
@@ -56,7 +56,7 @@
   --sp-amber:   #FACC15;  /* findings · medium */
   --sp-orange:  #FB923C;  /* notes · network-infra */
   --sp-red:     #F87171;  /* high */
-  --sp-magenta: #D946EF;  /* critical · red-team */
+  --sp-magenta: #D946EF;  /* critical */
   --sp-purple:  #A78BFA;  /* projects */
   --sp-indigo:  #818CF8;  /* endpoints */
 
@@ -1323,8 +1323,8 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   justify-content: center;
   flex-shrink: 0;
 }
-/* Engagement types pull four well-separated hues from the master spectrum:
-   blue (web-app) · teal (web-service) · orange (network) · magenta (red-team).
+/* Engagement types pull three well-separated hues from the master spectrum:
+   blue (web-app) · teal (web-service) · orange (network).
    They avoid amber/red so a category never looks like a finding severity. */
 .workflow-type-web_application {
   color: var(--sp-blue);

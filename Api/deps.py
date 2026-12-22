@@ -23,7 +23,7 @@ def require_loaded(service: ProjectService = Depends(get_service)) -> ProjectSer
 class Agent:
     """The acting agent's identity, carried on every request via the
     X-Agent-Id / X-Agent-Alias headers (see require_agent). `role` comes from
-    the optional X-Agent-Role header: None (a general agent), 'planner' or
+    the X-Agent-Role header: None (a general agent), 'planner' or
     'worker' (see Api.roles). `tag()` is the shape stored on focused/finished
     items for attribution."""
 
@@ -49,7 +49,7 @@ def require_agent(
     The values are not validated for shape — the agent persists and replays
     them — only required to be present and non-blank.
 
-    The optional X-Agent-Role header ('planner' or 'worker') is checked here
+    The X-Agent-Role header ('planner' or 'worker') is checked here
     too: a call that belongs to the other role is refused with 403 (see
     Api.roles). Whether the header must be there or must be missing is the
     operator's choice per project (see _check_agent_mode)."""

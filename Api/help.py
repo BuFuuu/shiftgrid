@@ -30,7 +30,7 @@ ENDPOINTS_TOKEN = "{{ENDPOINTS}}"
 _AGENT_ID_HELP = """\
 # Your shiftGRID agent identity
 
-shiftGRID is worked **concurrently** — a lead AI, its subagents, and the human
+shiftGRID is worked **concurrently** — a planner, its workers (or one general agent), and the human
 operator all act on one shared project. So every request must say *who* is
 acting, so work can be claimed (avoiding two agents on the same thing) and
 attributed once done.

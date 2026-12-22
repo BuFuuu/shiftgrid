@@ -200,6 +200,11 @@
                     {% if it.command_log %}
                       <button type="button" class="step-log-btn dd-log-btn" data-log-key="dd/{{ dd.id }}/{{ it.id }}" data-step-title="{{ it.id }} · {{ dd.title }}" data-empty="false" aria-label="Show command log" title="{{ it.command_log | length }} command{{ '' if it.command_log | length == 1 else 's' }} run for this fact">log<span class="step-log-count">{{ it.command_log | length }}</span></button>
                     {% endif %}
+                    {% for ev in it.evidence or [] %}
+                      <a class="dd-ev-btn{% if (ev.source_type or '') == 'artifact' %} evidence-artifact{% endif %}" href="{{ url_for('web.download_deepdive_fact_evidence', deepdive_id=dd.id, fact_id=it.id, evidence_id=ev.id) }}" title="{{ ev.name }} ({{ ev.size }} bytes){% if (ev.source_type or '') == 'artifact' %} — authored, not a capture{% else %} — captured evidence{% endif %}" aria-label="Download {{ ev.name }}" download onclick="event.stopPropagation();">
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      </a>
+                    {% endfor %}
                   </span>
                   <span class="dd-node-text">{{ it.text }}</span>
                 </div>

@@ -4632,3 +4632,12 @@ details.endpoint-card.deepdive-card {
    reader can tell at a glance what a tool produced from what the agent wrote. */
 .evidence-artifact { border-style: dashed !important; opacity: 0.92; }
 a.pill.evidence-artifact { font-style: italic; }
+
+/* Download buttons for files attached to a deepdive fact (captures + artifacts).
+   The first one pushes the cluster to the right edge of the node head, unless a
+   command-log button is already there. Dashed = authored artifact. */
+.dd-node-head .dd-ev-btn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; margin-left: 4px; border: 1px solid var(--border); border-radius: 5px; color: var(--muted); background: var(--bg-2); }
+.dd-node-head .dd-ev-btn:hover { color: var(--text); border-color: var(--border-2); }
+.dd-node-head .dd-ev-btn:first-of-type { margin-left: auto; }
+.dd-node-head .dd-log-btn ~ .dd-ev-btn:first-of-type { margin-left: 4px; }
+.dd-node-head .dd-ev-btn.evidence-artifact { border-style: dashed; }

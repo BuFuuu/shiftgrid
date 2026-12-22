@@ -6,13 +6,14 @@ work it only through these calls (and find the work via GET /work):
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 
 from Application import ProjectService
 from Domain.project.deepdive import DEEPDIVE_STATUSES, deepdive_summary
 
 from ..deps import require_loaded, require_agent, Agent
-from ..schemas import NextAction
+from ..schemas import NextAction, RawCaptureMeta, EvidenceSourceType, _AGENT_COMPOSED_DESC
 from ..deepdive_schemas import (
     CloseDeepdiveRequest,
     CreateDeepdiveRequest,
@@ -24,7 +25,12 @@ from ..deepdive_schemas import (
     SetMaxIntentsRequest,
     SuggestDeepdiveRequest,
 )
-from .._common import _domain_error, _notes_gate
+from .._common import (
+    _domain_error,
+    _notes_gate,
+    _read_artifact_upload,
+    _read_raw_capture_upload,
+)
 
 router = APIRouter()
 
@@ -286,3 +292,111 @@ def record_fact(deepdive_id: str, intent_id: str, body: RecordFactRequest,
         raise _domain_error(e)
     service.save(p)
     return _detail(p.get_deepdive(deepdive_id), agent)
+
+
+@router.post(
+    "/deepdive/{deepdive_id}/fact/{fact_id}/raw-captures",
+    response_model=RawCaptureMeta,
+    status_code=201,
+    summary="Add Fact Raw Capture (multipart/form-data — verbatim 3rd-party bytes: tool output, screenshots, HTTP responses, logs. Set agent_composed=false to attest. For a PoC or script you wrote, use .../artifacts instead.)",
+)
+def add_fact_raw_capture(
+    deepdive_id: str,
+    fact_id: str,
+    file: UploadFile = File(
+        ...,
+        description="The raw capture file, sent as multipart/form-data. Post the bytes "
+        "directly — do NOT base64-encode and do NOT wrap in JSON. E.g. curl -F 'file=@resp.txt'.",
+    ),
+    source_type: EvidenceSourceType = Form(
+        ...,
+        description="Origin of the bytes: tool_output, screenshot, log, raw_response, "
+        "config, file_content, or other. The fact text itself stays in the fact, not here.",
+    ),
+    description: str = Form(
+        ...,
+        min_length=1,
+        description="What this capture shows and why it backs the fact. Shown next to the file.",
+    ),
+    agent_composed: bool = Form(True, description=_AGENT_COMPOSED_DESC),
+    name: str | None = Form(
+        None, description="Optional override for the stored filename; defaults to the uploaded file's name."
+    ),
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Attach raw 3rd-party output (tool stdout, screenshot, log, HTTP response) to a
+    deepdive fact, as the evidence behind it. A PoC or script you wrote goes to
+    .../artifacts instead. Upload the file as multipart/form-data — bytes stored verbatim."""
+    fname, data, mime = _read_raw_capture_upload(file, agent_composed)
+    p = service.current
+    try:
+        entry = p.add_deepdive_fact_evidence(
+            deepdive_id, fact_id, name or fname, data,
+            mime_type=mime, source_type=source_type, description=description,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    service.save(p)
+    return entry
+
+
+@router.post(
+    "/deepdive/{deepdive_id}/fact/{fact_id}/artifacts",
+    response_model=RawCaptureMeta,
+    status_code=201,
+    summary="Add Fact Artifact (multipart/form-data — a PoC, exploit, payload or write-up you authored for this fact)",
+)
+def add_fact_artifact(
+    deepdive_id: str,
+    fact_id: str,
+    file: UploadFile = File(
+        ...,
+        description="The file you authored (PoC, exploit, payload, helper script, ...), "
+        "sent as multipart/form-data: curl -F 'file=@poc.html'. No attestation — posting "
+        "it here declares it your own work.",
+    ),
+    description: str = Form(
+        ...,
+        min_length=1,
+        description="What this is and how it relates to the fact. Shown next to the file.",
+    ),
+    name: str | None = Form(
+        None, description="Optional override for the stored filename; defaults to the uploaded file's name."
+    ),
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Attach something you authored — a PoC, exploit, payload, helper script or
+    write-up — to a deepdive fact, stored as an 'artifact' and kept distinct from
+    captured 3rd-party evidence."""
+    fname, data, mime = _read_artifact_upload(file)
+    p = service.current
+    try:
+        entry = p.add_deepdive_fact_evidence(
+            deepdive_id, fact_id, name or fname, data,
+            mime_type=mime, source_type="artifact", description=description,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    service.save(p)
+    return entry
+
+
+@router.get("/deepdive/{deepdive_id}/fact/{fact_id}/raw-captures/{capture_id}")
+def download_fact_evidence(
+    deepdive_id: str,
+    fact_id: str,
+    capture_id: str,
+    service: ProjectService = Depends(require_loaded),
+):
+    """Download a file attached to a fact (a raw capture or an artifact)."""
+    p = service.current
+    try:
+        entry, abs_path = p.get_deepdive_fact_evidence(deepdive_id, fact_id, capture_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    if not abs_path.is_file():
+        raise HTTPException(status_code=404, detail="evidence file missing on disk")
+    return FileResponse(abs_path, media_type=entry.get("mime_type", "application/octet-stream"),
+                        filename=entry["name"])

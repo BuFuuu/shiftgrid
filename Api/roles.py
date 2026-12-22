@@ -62,6 +62,8 @@ ROLE_OF_CALL: dict[tuple[str, str], str] = {
     ("POST", f"{_P}/deepdive/{{deepdive_id}}/intent/{{intent_id}}/focus"): "worker",
     ("POST", f"{_P}/deepdive/{{deepdive_id}}/intent/{{intent_id}}/unfocus"): "worker",
     ("POST", f"{_P}/deepdive/{{deepdive_id}}/intent/{{intent_id}}/fact"): "worker",
+    ("POST", f"{_P}/deepdive/{{deepdive_id}}/fact/{{fact_id}}/raw-captures"): "worker",
+    ("POST", f"{_P}/deepdive/{{deepdive_id}}/fact/{{fact_id}}/artifacts"): "worker",
     ("POST", f"{_P}/workflow/phases/{{phase_id}}/steps/{{step_id}}/raw-captures"): "worker",
     ("POST", f"{_P}/workflow/phases/{{phase_id}}/steps/{{step_id}}/scripts"): "worker",
     ("POST", f"{_P}/finding/{{finding_id}}/raw-captures"): "worker",

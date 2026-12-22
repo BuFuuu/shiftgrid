@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from pathlib import Path
+
 from ..endpoints import CHECK_LOG_SKEW_SECONDS
-from .._shared import _now, uuid, _validate_observations, _count_observation_words
+from .._shared import _now, uuid, _validate_observations, _count_observation_words, DEEPDIVE_DIR
 from .digest import facts_by_endpoint, notes_digest
 from .graph import (
     ATTACK_CHAIN_FINAL_STEPS,
@@ -489,6 +491,36 @@ class DeepdivesMixin:
         intent.pop("focused_at", None)
         dd["revision"] = int(dd.get("revision", 0)) + 1
         return fact
+
+    def add_deepdive_fact_evidence(
+        self,
+        deepdive_id: str,
+        fact_id: str,
+        name: str,
+        data: bytes,
+        mime_type: str = "application/octet-stream",
+        source_type: str = "other",
+        description: str = "",
+    ) -> dict:
+        """Attach a file to one fact: a captured 3rd-party byte (source_type
+        tool_output/screenshot/...) or something the agent authored
+        (source_type 'artifact'). Both land in the fact's `evidence` list; the
+        API's attestation decides which. The deepdive need not be active, so
+        proof files can be added when it is being completed too."""
+        dd = self._deepdive(deepdive_id)
+        fact = self._dd_fact(dd, fact_id)
+        rel_dir = Path(DEEPDIVE_DIR) / deepdive_id / fact_id
+        entry = self._write_evidence(rel_dir, name, data, mime_type, source_type, description)
+        fact.setdefault("evidence", []).append(entry)
+        return entry
+
+    def get_deepdive_fact_evidence(self, deepdive_id: str, fact_id: str, evidence_id: str):
+        dd = self._deepdive(deepdive_id)
+        fact = self._dd_fact(dd, fact_id)
+        for e in fact.get("evidence", []):
+            if e["id"] == evidence_id:
+                return e, (self.folder / e["path"]).resolve()
+        raise ValueError(f"unknown evidence {evidence_id} for fact {fact_id} in deepdive {deepdive_id}")
 
     # ------------------------------------------------------ rest of shiftGRID
 

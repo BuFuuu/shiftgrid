@@ -1,4 +1,4 @@
-from flask import render_template, request, redirect, url_for, flash
+from flask import render_template, request, redirect, url_for, flash, send_file
 
 from Domain import ObservationsTooLongError
 from Domain.project.deepdive import deepdive_summary, graph_layout
@@ -169,6 +169,26 @@ def record_deepdive_fact(deepdive_id, intent_id):
         endpoint_ids=request.form.getlist("endpoint_ids"),
         replaces=request.form.get("replaces") or None,
     ))
+
+
+@web_bp.get("/project/deepdive/<deepdive_id>/fact/<fact_id>/evidence/<evidence_id>")
+@require_loaded
+def download_deepdive_fact_evidence(deepdive_id, fact_id, evidence_id):
+    project = service().current
+    try:
+        entry, abs_path = project.get_deepdive_fact_evidence(deepdive_id, fact_id, evidence_id)
+    except ValueError as e:
+        flash(str(e))
+        return redirect(url_for("web.deepdives"))
+    if not abs_path.is_file():
+        flash("evidence file missing on disk")
+        return redirect(url_for("web.deepdives"))
+    return send_file(
+        abs_path,
+        mimetype=entry.get("mime_type", "application/octet-stream"),
+        as_attachment=True,
+        download_name=entry["name"],
+    )
 
 
 @web_bp.post("/project/deepdive/<deepdive_id>/intent/<intent_id>/release")

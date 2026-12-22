@@ -264,7 +264,8 @@ WORKFLOW_DIR = "workflow"
 CHECKLIST_DIR = "checklist"
 ENDPOINTS_DIR = "endpoints"
 FINDINGS_DIR = "findings"
-EVIDENCE_DIRS = (WORKFLOW_DIR, CHECKLIST_DIR, ENDPOINTS_DIR, FINDINGS_DIR)
+DEEPDIVE_DIR = "deepdives"
+EVIDENCE_DIRS = (WORKFLOW_DIR, CHECKLIST_DIR, ENDPOINTS_DIR, FINDINGS_DIR, DEEPDIVE_DIR)
 
 
 # A per-endpoint check every project carries regardless of its workflow /
@@ -364,6 +365,7 @@ __all__ = [
     'CHECKLIST_DIR',
     'ENDPOINTS_DIR',
     'FINDINGS_DIR',
+    'DEEPDIVE_DIR',
     'EVIDENCE_DIRS',
     'FREE_TESTING_CHECK_ID',
     'ensure_builtin_checks',

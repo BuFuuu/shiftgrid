@@ -39,9 +39,9 @@ Never write it into notes, observations or findings.
    `.shiftgrid-agent-id` or mint one plus a short alias). Send `X-Agent-Id`,
    `X-Agent-Alias` and **`X-Agent-Role: planner`** on every request.
 2. **Read the live guide** once: `GET /api/v1/help` (with the role header it
-   lists only your calls). Follow it over this summary where they differ. Its
-   Effort section says what the test may cost. If it says **one general
-   agent**, or calls are refused with `one_agent_project`, start no workers and
+   lists only your calls). Follow it over this summary where they differ. It
+   opens with the settings for this project: keep to them. If they say **only
+   one agent**, or calls are refused with `one_agent_project`, start no workers and
    stop. Tell the operator to set Agents to "many allowed" under Effort on the Scope page,
    or to start one agent with the `shiftgrid-agent` skill.
 

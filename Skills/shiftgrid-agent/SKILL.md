@@ -35,8 +35,8 @@ or findings.
 2. **Read the live guide.** `GET /api/v1/help` is the authoritative protocol:
    one section per page (Workflow, Checklist, Endpoints, Deepdives, Notes,
    Findings, Scope) plus the exact request shapes. Follow it over this summary
-   wherever they differ; this skill is only the mindset. Its Effort section says
-   how much this test may cost: keep to it.
+   wherever they differ; this skill is only the mindset. It opens with
+   the settings for this project: keep to them.
 
 ## The loop
 

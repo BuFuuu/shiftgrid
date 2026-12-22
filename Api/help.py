@@ -239,50 +239,53 @@ def _endpoint_listing(spec_provider, role: str | None = None) -> str:
     return _api_description_cache[role]
 
 
-def _effort_section(state) -> str:
-    """How much effort the operator wants in the loaded project (the options on
-    the Scope page), as the guide's first section. Nothing without a project."""
+def _settings_section(state) -> str:
+    """What the operator set for the loaded project (the options on the Scope
+    page), as the guide's first section. Nothing without a project."""
     service = getattr(state, "service", None)
     if service is None or not service.is_loaded:
         return ""
     p = service.current
+    checks = service.effort(p)["checks"]
     lines = [
-        "**Notes:** " + (
-            "every commit needs a notes diff."
-            if p.notes_required else
-            "optional. Write down only what the rest of the test needs."
-        ),
-        "**Deepdives:** " + (
-            "full intent budget."
-            if p.full_deepdives else
-            f"at most {QUICK_MAX_INTENTS} intents each. Start one only for a strong lead and take the most direct way."
-        ),
-        "**Agents:** " + (
-            "one general agent. Do the whole test yourself: start no sub-agents and send no `X-Agent-Role`. "
-            "Planners and workers are refused."
-            if not p.multi_agent else
-            "a planner and its workers. Every request needs `X-Agent-Role`; general agents are refused. If you were "
-            "started without a role and can start sub-agents, be the planner; if you can't, stop and ask the operator "
-            "to set Agents to 'only one'. The planner starts one worker per item. Agents don't talk to each other; they share results through shiftGRID."
-            if p.agent_mode_set else
-            "one general agent, or a planner with one worker per item. Agents don't talk to each other; they share "
-            "results through shiftGRID."
-        ),
-        "**Checklist and workflow:** " + (
-            "full."
-            if service.effort(p)["options"][-1]["on"] else
-            "fast. Low-risk and informational checks are left out: spend no time on minor hardening topics."
-        ),
+        "Notes are mandatory: every commit needs a notes diff."
+        if p.notes_required else
+        "Notes are optional: write down only what the rest of the test needs.",
+        "Deepdives can be long: they may use their full intent budget."
+        if p.full_deepdives else
+        f"Deepdives are kept short: at most {QUICK_MAX_INTENTS} intents each. Start one only for a strong lead and "
+        "take the most direct way.",
     ]
-    if not p.full_coverage:
+    if not p.agent_mode_set:
         lines.append(
-            "If the target clearly calls for a check that was left out, `GET /api/v1/checklist/titles?left_out=true` "
+            "One general agent, or a planner with workers: both are allowed. A planner starts one worker per item. "
+            "Agents don't talk to each other; they share results through shiftGRID."
+        )
+    elif p.multi_agent:
+        lines.append(
+            "Multiple agents are allowed: a planner and its workers. Every request needs `X-Agent-Role`; general "
+            "agents are refused. If you were started without a role and can start sub-agents, be the planner; if you "
+            "can't, stop and ask the operator to set Agents to 'only one'. The planner starts one worker per item. "
+            "Agents don't talk to each other; they share results through shiftGRID."
+        )
+    else:
+        lines.append(
+            "Only one agent is allowed: do the whole test yourself, start no sub-agents and send no `X-Agent-Role`. "
+            "Planners and workers are refused."
+        )
+    if p.full_coverage:
+        lines.append("All checks are tested, including low-risk ones.")
+    elif checks["skipped"]:
+        lines.append(
+            f"Low-risk checks are skipped ({checks['skipped']} of {checks['total']}): spend no time on minor hardening "
+            "topics. If the target clearly calls for a skipped check, `GET /api/v1/checklist/titles?left_out=true` "
             "lists them, and focusing a global one brings it back. Do that rarely."
         )
+    else:
+        lines.append("All checks are tested, but some extra review steps of the workflow are skipped.")
     return (
-        "# Effort\n\nThe operator chose how much this test may cost in tokens and time. "
-        "This wins over the rest of the guide and over your skill.\n\n"
-        + "\n".join(f"- {line}" for line in lines) + "\n\n"
+        "# Settings for this project\n\nSet by the operator. They win over the rest of this guide and over your "
+        "skill.\n\n" + "\n".join(f"- {line}" for line in lines) + "\n\n"
     )
 
 
@@ -290,7 +293,7 @@ def help_parts(api_app, role: str | None = None) -> tuple[str, str, str]:
     """The agent guide as GET /api/v1/help builds it for `role`, in three
     parts: the text before the endpoint listing, the listing (only the calls
     the role may make), and the text after it. Used by the operator UI."""
-    template = _effort_section(api_app.state) + getattr(api_app.state, "help_template", _DEFAULT_TEMPLATE)
+    template = _settings_section(api_app.state) + getattr(api_app.state, "help_template", _DEFAULT_TEMPLATE)
     if ENDPOINTS_TOKEN not in template:
         return template, "", ""
     before, after = template.split(ENDPOINTS_TOKEN, 1)
@@ -339,7 +342,7 @@ def build_help_router(help_template: str = _DEFAULT_TEMPLATE) -> APIRouter:
         """Front door for agents. Always start here. With X-Agent-Role, the
         endpoint listing shows only the calls your role may make."""
         role = parse_role(x_agent_role)
-        body = _token_notice(request) + _effort_section(request.app.state) + help_template
+        body = _token_notice(request) + _settings_section(request.app.state) + help_template
         if ENDPOINTS_TOKEN in body:
             listing = _endpoint_listing(request.app.openapi, role)
             if role is not None:

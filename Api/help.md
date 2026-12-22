@@ -38,8 +38,8 @@ are refused until it's claimed. You can focus several steps in the current phase
 and work them in any order (one phase at a time); for a global check or endpoint,
 hold one at a time. Finish or release it (set back to `pending`) before moving on.
 
-**Mind the effort.** With a project loaded, this guide opens with an Effort
-section: how much the operator wants this test to cost. It wins over the rest.
+**Follow the project's settings.** With a project loaded, this guide opens with
+what the operator set for it. Those settings win over the rest.
 
 **Note-taking is often enforced.** Many projects set `notes_required=true` (new
 projects do by default). When it's on, every commit (a step's done/skipped, a
@@ -116,7 +116,7 @@ start workers for (`can_focus` says if a worker could take one now).
 
 # Roles
 
-The operator sets per project who may work on it (Effort at the top says which):
+The operator sets per project who may work on it (the settings at the top say which):
 
 - **One agent:** one general agent, without `X-Agent-Role`, does everything.
   Requests with a role get 409 `one_agent_project`.

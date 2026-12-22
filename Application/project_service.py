@@ -89,9 +89,9 @@ class ProjectService:
     # ---- effort (the cost options on the Scope page) ----
 
     def _fast_cuts(self, project: Project) -> tuple[set[str], set[tuple[str, str]]]:
-        """What the fast version of this project leaves out: the checks marked
-        "low_risk" in its checklist file (low or informational issues that rarely
-        matter) and the steps marked "full_only" in its workflow file (bookkeeping
+        """What the fast version of this project leaves out: the checks with
+        "risk_potential": "low" in its checklist file (low or informational issues
+        that rarely matter) and the steps marked "full_only" in its workflow file (bookkeeping
         and second passes). Everything unmarked stays."""
         steps = {
             (phase["id"], step.get("id") or step.get("check"))
@@ -103,7 +103,7 @@ class ProjectService:
         # one that covers most of its checks (the smallest of those).
         ids = {c["id"] for c in project.checklist}
         source = max(self.checklists.values(), key=lambda c: (len(ids & c.items.keys()), -len(c.items)))
-        checks = {cid for cid, i in source.items.items() if cid in ids and i.get("low_risk")}
+        checks = {cid for cid, i in source.items.items() if cid in ids and i.get("risk_potential") == "low"}
         return checks, steps
 
     def effort(self, project: Project) -> dict:
@@ -114,11 +114,10 @@ class ProjectService:
             "agents": project.multi_agent,
             "coverage": project.full_coverage,
         }
-        # Nothing to cut: the option is fixed, on "off" for a workflow that is
-        # the short version already.
+        # Nothing to cut: the option is fixed on "full".
         locked = not any(self._fast_cuts(project))
         if locked:
-            on["coverage"] = not self.workflow_for(project).fast
+            on["coverage"] = True
         points = sum(p for key, p in EFFORT_POINTS.items() if on[key])
         level = effort_level(points)
         return {

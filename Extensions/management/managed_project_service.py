@@ -64,6 +64,8 @@ def _validate_definition(workflow_def: dict, checklist_def: dict) -> tuple[dict,
             raise ValueError(f"checklist item #{i + 1} must be a JSON object")
         _nonempty_str(it, "id", f"checklist item #{i + 1}")
         _nonempty_str(it, "title", f"checklist item #{i + 1} ({it.get('id', '?')})")
+        if it.get("risk_potential") not in (None, "low", "med", "high"):
+            raise ValueError(f"checklist item #{i + 1} ({it['id']}): 'risk_potential' must be low, med or high")
 
     # Point the workflow at this checklist so core create() resolves it, whatever
     # the workflow's own 'checklist' field happened to say.

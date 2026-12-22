@@ -268,7 +268,7 @@
       {% set t = effort_text[o.key] %}
       <button type="button" class="effort-option eo-{{ o.key }}" role="switch" aria-checked="{{ 'true' if o.on else 'false' }}" aria-label="{{ t[0] }}: {{ t[2] }}" data-option="{{ o.key }}"
               data-off="{{ t[1] }}" data-on="{{ t[2] }}" {% if o.locked %}aria-disabled="true"{% endif %}
-              data-tooltip="{{ t[3] }}{% if o.locked %}{{ '\n' }}**Fixed here:** {{ 'this workflow has no short version.' if o.on else 'this workflow is the short version already.' }}{% endif %}">
+              data-tooltip="{{ t[3] }}{% if o.locked %}{{ '\n' }}**Fixed here:** nothing in this project is low risk.{% endif %}">
         <span class="effort-icon">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             {%- if o.key == 'notes' %}<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>

@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "integrity_signing_packing",
-      "low_risk": true,
+      "risk_potential": "low",
       "title": "Signing & packing state",
       "category": "binary_integrity",
       "category_name": "Integrity & Provenance",
@@ -14,6 +14,7 @@
     },
     {
       "id": "mem_buffer_overflow",
+      "risk_potential": "high",
       "title": "Stack/heap buffer overflow",
       "category": "memory_safety",
       "category_name": "Memory Safety",
@@ -23,6 +24,7 @@
     },
     {
       "id": "mem_integer_overflow",
+      "risk_potential": "high",
       "title": "Integer overflow in size/offset math",
       "category": "memory_safety",
       "category_name": "Memory Safety",
@@ -32,6 +34,7 @@
     },
     {
       "id": "api_unsafe_crt",
+      "risk_potential": "high",
       "title": "Unsafe C runtime / string APIs",
       "category": "unsafe_api",
       "category_name": "Unsafe API Usage",
@@ -41,6 +44,7 @@
     },
     {
       "id": "api_dll_hijack",
+      "risk_potential": "high",
       "title": "DLL search-order hijacking",
       "category": "unsafe_api",
       "category_name": "Unsafe API Usage",
@@ -50,6 +54,7 @@
     },
     {
       "id": "lolbas_file_read",
+      "risk_potential": "high",
       "title": "Arbitrary file-read primitive",
       "category": "lolbas",
       "category_name": "LOLBAS Abuse Potential",
@@ -59,6 +64,7 @@
     },
     {
       "id": "lolbas_registry",
+      "risk_potential": "med",
       "title": "Registry read/write abuse",
       "category": "lolbas",
       "category_name": "LOLBAS Abuse Potential",
@@ -68,6 +74,7 @@
     },
     {
       "id": "lolbas_indirect_value",
+      "risk_potential": "med",
       "title": "Indirect value sourcing (command-line-log evasion)",
       "category": "lolbas",
       "category_name": "LOLBAS Abuse Potential",
@@ -77,7 +84,7 @@
     },
     {
       "id": "hidden_undocumented",
-      "low_risk": true,
+      "risk_potential": "low",
       "title": "Undocumented switches / dead code",
       "category": "hidden_behavior",
       "category_name": "Hidden & Undocumented Behavior",
@@ -87,6 +94,7 @@
     },
     {
       "id": "hidden_format_string",
+      "risk_potential": "high",
       "title": "Format-string usage",
       "category": "hidden_behavior",
       "category_name": "Hidden & Undocumented Behavior",
@@ -96,6 +104,7 @@
     },
     {
       "id": "sw_input_validation",
+      "risk_potential": "high",
       "title": "Argument validation & bounds",
       "category": "per_switch",
       "category_name": "Per-Switch Testing",
@@ -105,6 +114,7 @@
     },
     {
       "id": "sw_offset_parsing",
+      "risk_potential": "high",
       "title": "Offset/length parsing safety",
       "category": "per_switch",
       "category_name": "Per-Switch Testing",
@@ -114,6 +124,7 @@
     },
     {
       "id": "sw_indirect_source",
+      "risk_potential": "med",
       "title": "Indirect sourcing via this switch",
       "category": "per_switch",
       "category_name": "Per-Switch Testing",
@@ -123,6 +134,7 @@
     },
     {
       "id": "sw_file_registry_read",
+      "risk_potential": "med",
       "title": "File/registry disclosure via this switch",
       "category": "per_switch",
       "category_name": "Per-Switch Testing",

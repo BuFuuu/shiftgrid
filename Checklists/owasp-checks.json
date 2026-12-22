@@ -4,7 +4,7 @@
   "items": [
     {
       "id": "quick_security_headers",
-      "low_risk": true,
+      "risk_potential": "low",
       "title": "Missing security headers",
       "category": "quick_config",
       "category_name": "Quick Config Checks",
@@ -14,7 +14,7 @@
     },
     {
       "id": "quick_cookie_flags",
-      "low_risk": true,
+      "risk_potential": "low",
       "title": "Insecure cookie flags",
       "category": "quick_config",
       "category_name": "Quick Config Checks",
@@ -24,6 +24,7 @@
     },
     {
       "id": "quick_exposed_files",
+      "risk_potential": "high",
       "title": "Exposed sensitive files",
       "category": "quick_config",
       "category_name": "Quick Config Checks",
@@ -33,6 +34,7 @@
     },
     {
       "id": "quick_verbose_errors",
+      "risk_potential": "med",
       "title": "Verbose errors / debug mode",
       "category": "quick_config",
       "category_name": "Quick Config Checks",
@@ -43,6 +45,7 @@
 
     {
       "id": "auth_weak_authentication",
+      "risk_potential": "high",
       "title": "Weak authentication",
       "category": "auth_failures",
       "category_name": "Authentication & Sessions",
@@ -52,6 +55,7 @@
     },
     {
       "id": "auth_session_management",
+      "risk_potential": "high",
       "title": "Session management flaws",
       "category": "auth_failures",
       "category_name": "Authentication & Sessions",
@@ -61,6 +65,7 @@
     },
     {
       "id": "crypto_transport_failures",
+      "risk_potential": "med",
       "title": "Cryptographic / TLS failures",
       "category": "crypto_failures",
       "category_name": "Cryptographic Failures",
@@ -70,6 +75,7 @@
     },
     {
       "id": "components_outdated",
+      "risk_potential": "med",
       "title": "Vulnerable components",
       "category": "components",
       "category_name": "Vulnerable & Outdated Components",
@@ -79,6 +85,7 @@
     },
     {
       "id": "design_business_logic",
+      "risk_potential": "med",
       "title": "Business logic flaws",
       "category": "insecure_design",
       "category_name": "Insecure Design & Abuse",
@@ -88,7 +95,7 @@
     },
     {
       "id": "design_rate_limiting",
-      "low_risk": true,
+      "risk_potential": "low",
       "title": "Missing rate limiting",
       "category": "insecure_design",
       "category_name": "Insecure Design & Abuse",
@@ -98,6 +105,7 @@
     },
     {
       "id": "integrity_supply_chain",
+      "risk_potential": "med",
       "title": "Software/data integrity",
       "category": "integrity_logging",
       "category_name": "Integrity, Logging & Monitoring",
@@ -107,7 +115,7 @@
     },
     {
       "id": "logging_monitoring_gaps",
-      "low_risk": true,
+      "risk_potential": "low",
       "title": "Logging & monitoring gaps",
       "category": "integrity_logging",
       "category_name": "Integrity, Logging & Monitoring",
@@ -118,6 +126,7 @@
 
     {
       "id": "access_idor",
+      "risk_potential": "high",
       "title": "IDOR / broken object access",
       "category": "access_control",
       "category_name": "Broken Access Control",
@@ -127,6 +136,7 @@
     },
     {
       "id": "access_function_level_authz",
+      "risk_potential": "high",
       "title": "Missing function-level authz",
       "category": "access_control",
       "category_name": "Broken Access Control",
@@ -136,6 +146,7 @@
     },
     {
       "id": "injection_sqli",
+      "risk_potential": "high",
       "title": "SQL injection",
       "category": "injection",
       "category_name": "Injection",
@@ -145,6 +156,7 @@
     },
     {
       "id": "injection_command",
+      "risk_potential": "high",
       "title": "OS command injection",
       "category": "injection",
       "category_name": "Injection",
@@ -154,6 +166,7 @@
     },
     {
       "id": "injection_path_traversal",
+      "risk_potential": "high",
       "title": "Path traversal / LFI",
       "category": "injection",
       "category_name": "Injection",
@@ -163,6 +176,7 @@
     },
     {
       "id": "xss_injection",
+      "risk_potential": "high",
       "title": "Cross-site scripting (XSS)",
       "category": "cross_site",
       "category_name": "Cross-Site Attacks",
@@ -172,6 +186,7 @@
     },
     {
       "id": "csrf_missing",
+      "risk_potential": "med",
       "title": "CSRF protection missing",
       "category": "cross_site",
       "category_name": "Cross-Site Attacks",
@@ -181,6 +196,7 @@
     },
     {
       "id": "ssrf",
+      "risk_potential": "high",
       "title": "Server-side request forgery",
       "category": "ssrf",
       "category_name": "Server-Side Request Forgery",

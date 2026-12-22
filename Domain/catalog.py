@@ -13,9 +13,6 @@ class Workflow:
         self.color = data.get("color")
         # "common": true in the file lists it first in the new-project picker.
         self.common = bool(data.get("common", False))
-        # "fast": true marks a workflow that already is the short version, so the
-        # project's fast checklist and workflow option has nothing left to cut.
-        self.fast = bool(data.get("fast", False))
         self.phases = data["phases"]
         self._raw = data
 

@@ -4,6 +4,7 @@
   "items": [
     {
       "id": "instance_anonymous_access",
+      "risk_potential": "high",
       "title": "Anonymous / all-employee exposure",
       "category": "exposure",
       "category_name": "Exposure & Access Hygiene",
@@ -13,6 +14,7 @@
     },
     {
       "id": "instance_external_guests",
+      "risk_potential": "med",
       "title": "External / guest account reach",
       "category": "exposure",
       "category_name": "Exposure & Access Hygiene",
@@ -22,6 +24,7 @@
     },
     {
       "id": "instance_personal_spaces",
+      "risk_potential": "med",
       "title": "Personal spaces oversharing",
       "category": "exposure",
       "category_name": "Exposure & Access Hygiene",
@@ -31,6 +34,7 @@
     },
     {
       "id": "global_secret_sweep",
+      "risk_potential": "high",
       "title": "Instance-wide secret sweep",
       "category": "secrets",
       "category_name": "Credentials & Secrets",
@@ -40,6 +44,7 @@
     },
     {
       "id": "global_pii_sweep",
+      "risk_potential": "high",
       "title": "Instance-wide PII sweep",
       "category": "pii",
       "category_name": "Personal & Regulated Data",
@@ -49,6 +54,7 @@
     },
     {
       "id": "global_infra_sweep",
+      "risk_potential": "high",
       "title": "Instance-wide infrastructure / access sweep",
       "category": "infra",
       "category_name": "Infrastructure & Access Docs",
@@ -58,6 +64,7 @@
     },
     {
       "id": "space_credentials_search",
+      "risk_potential": "high",
       "title": "Search space for credentials/secrets",
       "category": "secrets",
       "category_name": "Credentials & Secrets",
@@ -67,6 +74,7 @@
     },
     {
       "id": "space_pii_search",
+      "risk_potential": "high",
       "title": "Search space for PII / regulated data",
       "category": "pii",
       "category_name": "Personal & Regulated Data",
@@ -76,6 +84,7 @@
     },
     {
       "id": "space_infra_access_search",
+      "risk_potential": "high",
       "title": "Search space for infra / access docs",
       "category": "infra",
       "category_name": "Infrastructure & Access Docs",
@@ -85,6 +94,7 @@
     },
     {
       "id": "space_attachments_search",
+      "risk_potential": "med",
       "title": "Review space attachments",
       "category": "attachments",
       "category_name": "Attachments & Non-Text",
@@ -94,6 +104,7 @@
     },
     {
       "id": "space_permissions_review",
+      "risk_potential": "med",
       "title": "Review space permissions vs. content",
       "category": "exposure",
       "category_name": "Exposure & Access Hygiene",
@@ -103,6 +114,7 @@
     },
     {
       "id": "space_comments_versions",
+      "risk_potential": "med",
       "title": "Check comments and old page versions",
       "category": "secrets",
       "category_name": "Credentials & Secrets",

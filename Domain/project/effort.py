@@ -105,9 +105,8 @@ class EffortMixin:
             return
 
         for item in self.checklist:
-            if item["id"] in skip_checks:
-                if item.get("scope") == "per_endpoint" or self._untouched((item.get("results") or {}).get("_global")):
-                    item["left_out"] = True
+            if item["id"] in skip_checks and self._can_leave_out(item):
+                item["left_out"] = True
         for phase_id, step_id in skip_steps:
             key = self._step_key(phase_id, step_id)
             if self._untouched(self.workflow_steps.get(key)):
@@ -116,6 +115,16 @@ class EffortMixin:
         for endpoint in self.endpoints:
             if endpoint["status"] == "todo" and not endpoint["checks_adjusted"]:
                 self._trim_endpoint_checks(endpoint)
+
+    def skipped_checks(self, skip_checks: set[str]) -> int:
+        """How many checks the fast version leaves out, or would leave out if the
+        operator switched to it now."""
+        if not self.full_coverage:
+            return len(self.checklist) - len(self.active_checklist)
+        return sum(c["id"] in skip_checks and self._can_leave_out(c) for c in self.checklist)
+
+    def _can_leave_out(self, item: dict) -> bool:
+        return item.get("scope") == "per_endpoint" or self._untouched((item.get("results") or {}).get("_global"))
 
     @staticmethod
     def _untouched(state: dict | None) -> bool:

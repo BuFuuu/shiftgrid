@@ -115,7 +115,8 @@ class ProjectService:
             "coverage": project.full_coverage,
         }
         # Nothing to cut: the option is fixed on "full".
-        locked = not any(self._fast_cuts(project))
+        cuts = self._fast_cuts(project)
+        locked = not any(cuts)
         if locked:
             on["coverage"] = True
         points = sum(p for key, p in EFFORT_POINTS.items() if on[key])
@@ -129,6 +130,7 @@ class ProjectService:
                 }
                 for key, p in EFFORT_POINTS.items()
             ],
+            "checks": {"skipped": project.skipped_checks(cuts[0]), "total": len(project.checklist)},
             "points": points,
             "max": EFFORT_MAX,
             "level": level,

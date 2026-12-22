@@ -66,7 +66,7 @@
   .eo-agents    { --opt: var(--ic-projects); }
   .eo-coverage  { --opt: var(--ic-checklist); }
   .effort-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  @media (max-width: 1360px) { .effort-options { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 1200px) { .effort-options { grid-template-columns: 1fr 1fr; } }
   .effort-option {
     display: flex; align-items: center; gap: 12px;
     padding: 11px 14px;
@@ -315,8 +315,8 @@
 
         // The checklist option says how many checks it is about.
         function countChecks(c) {
-          coverage.dataset.on = 'full (' + c.total + ')';
-          coverage.dataset.off = c.skipped ? 'skips ' + c.skipped + ' of ' + c.total + ' (low risk)' : 'skips extra steps';
+          coverage.dataset.on = 'all ' + c.total + ' checks';
+          coverage.dataset.off = c.skipped ? (c.total - c.skipped) + ' of ' + c.total + ' checks' : 'fewer steps';
           var started = c.low_risk - c.skipped;
           if (coverage.getAttribute('aria-disabled') === 'true') return;
           coverage.setAttribute('data-tooltip', coverageTip + '\n**Skipped when off:** '

@@ -66,6 +66,7 @@
   .eo-agents    { --opt: var(--ic-projects); }
   .eo-coverage  { --opt: var(--ic-checklist); }
   .effort-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1360px) { .effort-options { grid-template-columns: 1fr 1fr; } }
   .effort-option {
     display: flex; align-items: center; gap: 12px;
     padding: 11px 14px;
@@ -171,7 +172,6 @@
 
   @media (max-width: 1100px) {
     .scope-grid { grid-template-columns: minmax(0, 1fr); }
-    .effort-options { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 640px) {
     .cred-add { grid-template-columns: minmax(0, 1fr); }
@@ -259,7 +259,7 @@
     'notes': ('Notes', 'optional', 'mandatory', '# Note-taking\nOn: agents update the project notes with everything they finish.\nOff: notes are optional. Saves a little time and tokens.'),
     'deepdives': ('Deepdives', 'short', 'long', '# Deepdives\nOn: a deepdive may follow up to 25 intents (or the budget you give it).\nOff: 5 at most, so agents only take the most direct way.'),
     'agents': ('Agents', 'only one', 'many allowed', '# Agents\nOn: a planner and its workers. Agents without a role are refused.\nOff: one general agent does everything. Planners and workers are refused. Much cheaper.'),
-    'coverage': ('Checklist', 'skip low risk', 'full', '# Checklist and workflow\nOn: every check and every step.\nOff: leaves out low-risk and info checks that rarely matter, and extra review steps. Checks already started are kept.'),
+    'coverage': ('Checklist', 'skip low risk', 'full', '# Checklist and workflow\nOn: every check and every step.\nOff: leaves out low-risk and info checks that rarely matter, and extra review steps.'),
   } %}
   <section class="panel effort-panel" id="effort">
     <div class="panel-head"><h2>Effort</h2></div>
@@ -316,10 +316,12 @@
         // The checklist option says how many checks it is about.
         function countChecks(c) {
           coverage.dataset.on = 'full (' + c.total + ')';
-          coverage.dataset.off = c.skipped ? 'skip low risk (' + c.skipped + '/' + c.total + ')' : 'skip extra steps';
+          coverage.dataset.off = c.skipped ? 'skips ' + c.skipped + ' of ' + c.total + ' (low risk)' : 'skips extra steps';
+          var started = c.low_risk - c.skipped;
           if (coverage.getAttribute('aria-disabled') === 'true') return;
           coverage.setAttribute('data-tooltip', coverageTip + '\n**Skipped when off:** '
-            + (c.skipped ? c.skipped + ' of ' + c.total + ' checks.' : 'no checks, only extra steps.'));
+            + (c.skipped ? c.skipped + ' of ' + c.total + ' checks, all low risk.' : 'no checks, only extra steps.')
+            + (started ? '\n**Kept:** ' + started + ' more low-risk ' + (started === 1 ? 'check, because it was' : 'checks, because they were') + ' already started.' : ''));
         }
 
         function draw(effort) {

@@ -130,7 +130,11 @@ class ProjectService:
                 }
                 for key, p in EFFORT_POINTS.items()
             ],
-            "checks": {"skipped": project.skipped_checks(cuts[0]), "total": len(project.checklist)},
+            "checks": {
+                "skipped": project.skipped_checks(cuts[0]),
+                "low_risk": sum(c["id"] in cuts[0] for c in project.checklist),
+                "total": len(project.checklist),
+            },
             "points": points,
             "max": EFFORT_MAX,
             "level": level,

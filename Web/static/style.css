@@ -32,16 +32,19 @@
   --scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --scrollbar-track: transparent;
   --app-bg-tint: 38%;
-  --bg: #0f1115;
-  --bg-2: #0b0d12;
-  --panel: #161a22;
-  --panel-2: #1c212c;
-  --border: #262c38;
-  --border-2: #30384a;
+  /* Soft slate, not near-black: page < wells (--bg-2) < panels < controls, each
+     one small step lighter. Wells stay close to the panel so rows inside a
+     card do not read as black holes. */
+  --bg: #181b22;
+  --bg-2: #1a1e26;
+  --panel: #20252f;
+  --panel-2: #272d39;
+  --border: #323947;
+  --border-2: #3d4659;
   --text: #e6e8ee;
-  --muted: #8b93a7;
-  --chip: #232a38;
-  --shadow: 0 1px 0 rgba(255,255,255,0.02), 0 10px 30px rgba(0,0,0,0.35);
+  --muted: #9ba3b6;
+  --chip: #2e3646;
+  --shadow: 0 1px 0 rgba(255,255,255,0.02), 0 8px 24px rgba(0,0,0,0.20);
 
   /* Pixel-terminal face for small numeric/structural accents (severity counts,
      finding IDs, the endpoint-group caret). Theme-independent, so it's defined
@@ -56,7 +59,7 @@
   --sp-amber:   #FACC15;  /* findings · medium */
   --sp-orange:  #FB923C;  /* notes · network-infra */
   --sp-red:     #F87171;  /* high */
-  --sp-magenta: #D946EF;  /* critical */
+  --sp-magenta: #E05CF3;  /* critical */
   --sp-purple:  #A78BFA;  /* projects */
   --sp-indigo:  #818CF8;  /* endpoints */
 

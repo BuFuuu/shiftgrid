@@ -24,7 +24,7 @@ QUICK_MAX_INTENTS = 5
 # One-agent projects: the working agent keeps its seat until it has made no
 # writing call for this long. Then another agent may take over, so a crashed
 # agent never blocks the project for good.
-SOLO_SEAT_SECONDS = 15 * 60
+SOLO_SEAT_SECONDS = 5 * 60
 
 
 def effort_level(points: int) -> int:

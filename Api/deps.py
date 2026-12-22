@@ -114,7 +114,7 @@ def _check_agent_mode(project, agent: Agent, method: str) -> None:
             "one_agent_project",
             f"Only one general agent is allowed in this project, and {working['alias']} (id {working['id']}) is "
             "working on it. You can read, but not write. If it started you, report back to it. Otherwise stop and "
-            "tell the operator. The place is free again 15 minutes after its last change; for several agents, the "
+            "tell the operator. The place is free again 5 minutes after its last change; for several agents, the "
             "operator sets Agents to 'many allowed' (Web UI, Scope page, Effort).",
         )
 

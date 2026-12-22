@@ -58,111 +58,86 @@
 
   .effort-panel, .wide-panel { grid-column: 1 / -1; }
 
-  /* Effort: each option has one color, on its key and on its bars. */
-  .eo-notes     { --opt: var(--sp-orange); }
-  .eo-deepdives { --opt: var(--sp-magenta); }
-  .eo-agents    { --opt: var(--sp-blue); }
-  .eo-coverage  { --opt: var(--sp-green); }
+  /* Effort: quiet tiles. As in the sidebar, only the icon wears its section's
+     color, and only while the option is on. The switch is the app's one
+     interactive blue. */
+  .eo-notes     { --opt: var(--ic-notes); }
+  .eo-deepdives { --opt: var(--ic-deepdives); }
+  .eo-agents    { --opt: var(--ic-projects); }
+  .eo-coverage  { --opt: var(--ic-checklist); }
   .effort-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .effort-option {
     display: flex; align-items: center; gap: 12px;
-    padding: 12px 14px;
+    padding: 11px 14px;
     background: var(--panel-2);
     border: 1px solid var(--border);
     border-radius: 10px;
     color: var(--text);
     font: inherit; text-align: left;
     cursor: pointer;
-    transition: background 0.2s, border-color 0.2s, transform 0.1s;
+    transition: border-color 0.2s;
   }
-  .effort-option:hover { border-color: var(--opt); }
-  .effort-option:active { transform: translateY(1px); }
-  .effort-option:focus-visible { outline: 2px solid var(--opt); outline-offset: 2px; }
-  .effort-option[aria-checked="true"] {
-    background: color-mix(in srgb, var(--opt) 9%, var(--panel));
-    border-color: color-mix(in srgb, var(--opt) 45%, var(--border));
-  }
+  .effort-option:hover { border-color: var(--border-2); }
+  .effort-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .effort-option[aria-disabled="true"] { cursor: default; opacity: 0.6; }
   .effort-icon { display: inline-flex; color: var(--muted); transition: color 0.2s; }
   .effort-option[aria-checked="true"] .effort-icon { color: var(--opt); }
   .effort-option[aria-checked="false"] .effort-crew { display: none; }
-  .effort-label { flex: 1 1 auto; min-width: 0; display: grid; line-height: 1.25; }
-  .effort-label b { font-size: 13.5px; font-weight: 600; }
-  .effort-label small { font-family: var(--vt-accent-font); font-size: 16px; color: var(--muted); }
-  .effort-option[aria-checked="true"] small { color: var(--opt); }
+  .effort-label { flex: 1 1 auto; min-width: 0; display: grid; line-height: 1.3; }
+  .effort-label b { font-size: 13.5px; font-weight: 500; }
+  .effort-label small { font-size: 12px; color: var(--muted); }
   .effort-switch {
     flex: 0 0 auto;
-    width: 34px; height: 18px; padding: 2px;
-    border: 1px solid var(--border-2); border-radius: 5px;
+    width: 36px; height: 20px; padding: 2px;
+    border: 1px solid var(--border-2); border-radius: 999px;
     background: var(--panel);
     transition: background 0.2s, border-color 0.2s;
   }
   .effort-switch::after {
     content: ""; display: block;
-    width: 13px; height: 100%;
-    border-radius: 2.5px;
-    background: var(--border-2);
-    transition: transform 0.18s ease, background 0.2s;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform 0.2s ease, background 0.2s;
   }
-  .effort-option[aria-checked="true"] .effort-switch { border-color: var(--opt); background: color-mix(in srgb, var(--opt) 22%, var(--panel)); }
-  .effort-option[aria-checked="true"] .effort-switch::after { transform: translateX(15px); background: var(--opt); }
+  .effort-option[aria-checked="true"] .effort-switch { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+  .effort-option[aria-checked="true"] .effort-switch::after { transform: translateX(16px); background: var(--accent); }
 
-  /* The meter: a hi-fi display, dark in both themes like the real thing. It
-     redeclares the dark spectrum so bars and level glow the same in both. */
+  /* The meter is a large version of the progress meter in the page headers:
+     same slanted segments, same terminal font, same single page color. */
   .effort-meter {
-    --sp-blue: #1C9CEC; --sp-cyan: #22D3EE; --sp-green: #4ADE80; --sp-amber: #FACC15;
-    --sp-orange: #FB923C; --sp-magenta: #D946EF; --sp-red: #F87171;
-    --lv: var(--sp-cyan); --glow: 0;
-    position: relative; isolation: isolate; overflow: hidden;
-    display: grid; grid-template-columns: 230px minmax(0, 1fr); align-items: center; gap: 28px;
-    margin-top: 14px; padding: 18px 26px 14px;
-    background: #0b0d14;
-    border: 1px solid #262c38; border-radius: 12px;
-    box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6);
-    color: var(--lv);
+    position: relative; overflow: hidden;
+    display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: center; gap: 28px;
+    margin-top: 12px; padding: 16px 22px 12px;
+    background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 10px;
+    color: var(--ic-scope);
   }
-  .effort-meter[data-level="1"] { --lv: var(--sp-green);   --glow: 0.25; }
-  .effort-meter[data-level="2"] { --lv: var(--sp-amber);   --glow: 0.45; }
-  .effort-meter[data-level="3"] { --lv: var(--sp-orange);  --glow: 0.7; }
-  .effort-meter[data-level="4"] { --lv: var(--sp-magenta); --glow: 1; }
-  /* Neon grid floor: the more the test costs, the brighter it gets. */
-  .effort-meter::before {
-    content: ""; position: absolute; z-index: -1;
-    left: -20%; right: -20%; bottom: 0; height: 150px;
-    background:
-      repeating-linear-gradient(90deg, var(--lv) 0 1.5px, transparent 1.5px 56px),
-      repeating-linear-gradient(0deg, var(--lv) 0 2px, transparent 2px 30px);
-    transform: perspective(200px) rotateX(62deg); transform-origin: 50% 100%;
-    -webkit-mask-image: linear-gradient(0deg, #000, transparent);
-    mask-image: linear-gradient(0deg, #000, transparent);
-    opacity: calc(0.08 + var(--glow) * 0.42);
-    transition: opacity 0.5s;
-  }
-  /* Scanlines. */
+  /* Faint scanlines, as on the sidebar. */
   .effort-meter::after {
     content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px);
+    background: repeating-linear-gradient(0deg, var(--border) 0 1px, transparent 1px 4px);
+    opacity: 0.35;
   }
-  .effort-readout { display: flex; align-items: center; gap: 16px; }
-  .effort-pixel { flex: 0 0 auto; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--lv) 60%, transparent)); }
+  .effort-readout { display: flex; align-items: center; gap: 14px; }
+  .effort-pixel { flex: 0 0 auto; width: 36px; height: 36px; }
   .effort-name {
-    font-family: var(--vt-accent-font); font-size: 38px; line-height: 1;
-    text-transform: uppercase; white-space: nowrap;
-    text-shadow: 0 0 12px color-mix(in srgb, var(--lv) 65%, transparent);
+    font-family: var(--vt-accent-font); font-size: 32px; line-height: 1;
+    white-space: nowrap; color: var(--text);
   }
-  .effort-readout.is-new { animation: effort-new 0.45s steps(5) both; }
-  @keyframes effort-new { 0% { opacity: 0; transform: translateY(8px); } 40% { opacity: 1; } 60% { opacity: 0.3; } 100% { opacity: 1; transform: none; } }
-  .effort-bars { display: flex; align-items: flex-end; gap: 5px; height: 62px; }
+  .effort-readout.is-new { animation: effort-new 0.35s steps(4) both; }
+  @keyframes effort-new { from { opacity: 0; transform: translateY(6px); } }
+  .effort-bars { display: flex; align-items: flex-end; gap: 5px; height: 46px; }
   .effort-bars i {
-    flex: 1 1 0; height: calc(22% + var(--i) * 3.39%);
-    background: #232a38; border-radius: 1px;
+    flex: 1 1 0; height: calc(24% + var(--i) * 3.3%);
+    background: currentColor; opacity: 0.16;
     transform: skewX(-12deg);
-    transition: background 0.15s calc(var(--i) * 14ms), box-shadow 0.15s calc(var(--i) * 14ms);
+    transition: opacity 0.15s calc(var(--i) * 12ms);
   }
-  .effort-bars i.on { background: var(--opt); box-shadow: 0 0 9px color-mix(in srgb, var(--opt) 55%, transparent); }
+  .effort-bars i.on { opacity: 1; }
   .effort-ends {
     display: flex; justify-content: space-between; margin-top: 7px;
-    font-family: var(--vt-accent-font); font-size: 15px; line-height: 1; color: #8b93a7;
+    font-family: var(--vt-accent-font); font-size: 15px; line-height: 1; color: var(--muted);
   }
   @media (max-width: 760px) { .effort-meter { grid-template-columns: minmax(0, 1fr); gap: 14px; } }
   @media (prefers-reduced-motion: reduce) {
@@ -336,15 +311,12 @@
         var level = null;
 
         function draw(effort) {
-          // Lit bars fill up from the left, each option's share in its own color.
-          var owners = [];
           effort.options.forEach(function (o) {
             var b = panel.querySelector('[data-option="' + o.key + '"]');
             b.setAttribute('aria-checked', String(o.on));
             b.querySelector('small').textContent = o.on ? b.dataset.on : b.dataset.off;
-            for (var n = 0; o.on && n < o.points; n++) owners.push(o.key);
           });
-          bars.forEach(function (bar, i) { bar.className = owners[i] ? 'on eo-' + owners[i] : ''; });
+          bars.forEach(function (bar, i) { bar.className = i < effort.points ? 'on' : ''; });
 
           meter.setAttribute('aria-valuenow', effort.level);
           meter.setAttribute('aria-valuetext', effort.name);
@@ -356,7 +328,6 @@
           meter.querySelector('.effort-pixel path').setAttribute('d', path);
           meter.querySelector('.effort-name').textContent = effort.name;
           meter.setAttribute('data-tooltip', '# ' + effort.name + '\n' + l.tip);
-          meter.dataset.level = effort.level;
           if (level !== null) {
             var readout = meter.querySelector('.effort-readout');
             readout.classList.remove('is-new');

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block full_title %}{% block title %}Home{% endblock %} - shiftGRID{% endblock %}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-ot.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='effort-1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='effort-2') }}">
   <script>
     (function () {
       const stored = localStorage.getItem('pg-theme');
@@ -20,7 +20,7 @@
       } catch (e) {}
     })();
   </script>
-  <script src="{{ url_for('static', filename='live.js', v='effort-1') }}" defer></script>
+  <script src="{{ url_for('static', filename='live.js', v='effort-2') }}" defer></script>
   <script src="{{ url_for('static', filename='list-search.js', v='list-search-1') }}" defer></script>
 </head>
 <body{% if section is defined and section %} data-section="{{ section }}"{% endif %}>
@@ -138,7 +138,7 @@
     </a>
   </div>
   {# Display menu: one button that opens a 2x2 grid (font, light/dark,
-     background, timezone). The button's four dots wear the tiles' colors. #}
+     background, timezone). The button's four dots show the tiles' colors on hover. #}
   <div class="floating-controls" id="display-menu">
     <button type="button" id="display-toggle" class="theme-toggle display-toggle" aria-label="Display settings" aria-expanded="false" aria-controls="display-pop">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect class="dt-font" x="3.5" y="3.5" width="7.5" height="7.5" rx="2"/><rect class="dt-theme" x="13" y="3.5" width="7.5" height="7.5" rx="2"/><rect class="dt-bg" x="3.5" y="13" width="7.5" height="7.5" rx="2"/><rect class="dt-zone" x="13" y="13" width="7.5" height="7.5" rx="2"/></svg>

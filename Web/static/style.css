@@ -346,8 +346,8 @@ body[data-section="findings"]  #sg-blue { fill: var(--ic-findings); }
 
 .theme-toggle:hover { color: var(--text); border-color: var(--accent); }
 
-/* Display menu: one button, four tiles. Each tile has its own spectrum color,
-   and the button's four dots repeat them. The theme tile shows where a click
+/* Display menu: one button, four quiet tiles whose icons each have their own
+   spectrum color. The button's four dots pick up those colors on hover. The theme tile shows where a click
    takes you: a moon in the light theme, a sun in the dark one. */
 .dt-font  { --tile: var(--sp-magenta); }
 .dt-theme { --tile: var(--sp-amber); }
@@ -355,9 +355,9 @@ body[data-section="findings"]  #sg-blue { fill: var(--ic-findings); }
 .dt-zone  { --tile: var(--sp-orange); }
 :root[data-theme="light"] .dt-theme { --tile: var(--sp-purple); }
 .display-toggle { padding: 7px; }
-.display-toggle rect { fill: var(--tile); transform-box: fill-box; transform-origin: center; transition: transform 0.2s ease; }
+.display-toggle rect { fill: currentColor; transition: fill 0.2s; }
 .display-toggle:hover rect,
-.display-toggle[aria-expanded="true"] rect { transform: scale(0.8) rotate(-15deg); }
+.display-toggle[aria-expanded="true"] rect { fill: var(--tile); }
 .display-pop {
   position: absolute;
   top: calc(100% + 8px);
@@ -374,17 +374,16 @@ body[data-section="findings"]  #sg-blue { fill: var(--ic-findings); }
   padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--tile);
-  background: color-mix(in srgb, var(--tile) 10%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--tile) 28%, var(--border));
+  background: var(--panel-2);
+  border: 1px solid var(--border);
   border-radius: 10px;
   font: 600 19px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+  transition: border-color 0.15s;
 }
-.display-tile:hover { background: color-mix(in srgb, var(--tile) 20%, var(--panel)); border-color: var(--tile); }
-.display-tile:active { transform: scale(0.94); }
+.display-tile:hover { border-color: var(--tile); }
 .display-tile[aria-disabled="true"] { opacity: 0.4; cursor: default; }
-.display-tile:focus-visible, .display-zones button:focus-visible { outline: 2px solid var(--tile, var(--accent)); outline-offset: 2px; }
+.display-tile:focus-visible, .display-zones button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :root .floating-controls .display-tile { font-size: 21px; }
 :root[data-ui-style="pirate"] .floating-controls .display-tile,
 :root[data-ui-style="bandit"] .floating-controls .display-tile { font-size: 30px; }
@@ -407,7 +406,7 @@ body[data-section="findings"]  #sg-blue { fill: var(--ic-findings); }
   cursor: pointer;
 }
 .display-zones button:hover { background: var(--panel-2); }
-.display-zones button[aria-pressed="true"] { color: var(--sp-orange); font-weight: 600; }
+.display-zones button[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
 .display-zones time { font-family: var(--vt-accent-font); font-size: 15px; font-weight: 400; color: var(--muted); }
 
 .body-wrap { padding: 0; }

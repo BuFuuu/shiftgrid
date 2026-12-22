@@ -11,7 +11,7 @@ EFFORT_POINTS = {
     "notes": 3,       # every commit carries a notes diff
     "deepdives": 4,   # full intent budget instead of QUICK_MAX_INTENTS
     "agents": 7,      # several agents instead of one
-    "coverage": 10,   # whole checklist and workflow instead of high risk only
+    "coverage": 10,   # whole checklist and workflow instead of leaving out low risk
 }
 EFFORT_MAX = sum(EFFORT_POINTS.values())
 

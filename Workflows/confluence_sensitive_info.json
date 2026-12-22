@@ -69,7 +69,7 @@
       "runs": 2,
       "description": "Where real secrets hide. Re-enters twice on purpose -- attachments are easy to under-search. Cover attachment names AND bodies across all in-scope spaces.",
       "steps": [
-        {"check": "attachment_search", "full_only": true, "title": "Search Attachments", "repeatable": true, "description": "Enumerate attachments across in-scope spaces and inspect names and contents for secrets and PII. Download and grep suspicious files. Log every hit to the ledger. Do not finish a run without covering the flagged file types; if truly nothing matches, finish status=skipped with a justification.", "examples": "CQL: type = attachment\nFlag names: .env, .pem, .pfx, id_rsa, .kubeconfig, .sql, .xlsx, .pcap, backup, config\nDownload + grep for keys/PII; record URL + space + audience per hit."}
+        {"check": "attachment_search", "title": "Search Attachments", "repeatable": true, "description": "Enumerate attachments across in-scope spaces and inspect names and contents for secrets and PII. Download and grep suspicious files. Log every hit to the ledger. Do not finish a run without covering the flagged file types; if truly nothing matches, finish status=skipped with a justification.", "examples": "CQL: type = attachment\nFlag names: .env, .pem, .pfx, id_rsa, .kubeconfig, .sql, .xlsx, .pcap, backup, config\nDownload + grep for keys/PII; record URL + space + audience per hit."}
       ]
     },
     {

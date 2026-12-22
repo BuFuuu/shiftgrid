@@ -259,7 +259,7 @@ class ProjectInfoResponse(BaseModel):
     observations_required: bool = False
     full_deepdives: bool = Field(True, description="False: at most 5 intents per deepdive.")
     multi_agent: bool = Field(True, description="False: one agent does the whole test.")
-    full_coverage: bool = Field(True, description="False: fast checklist and workflow, high-risk issues only.")
+    full_coverage: bool = Field(True, description="False: fast checklist and workflow, without low-risk and informational checks.")
 
 
 class WorkflowStateResponse(BaseModel):

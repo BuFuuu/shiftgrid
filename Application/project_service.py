@@ -89,9 +89,10 @@ class ProjectService:
     # ---- effort (the cost options on the Scope page) ----
 
     def _fast_cuts(self, project: Project) -> tuple[set[str], set[tuple[str, str]]]:
-        """What the fast version of this project leaves out: the checks not marked
-        "high_risk" in its checklist file and the steps marked "full_only" in its
-        workflow file. A checklist without any "high_risk" mark is never cut."""
+        """What the fast version of this project leaves out: the checks marked
+        "low_risk" in its checklist file (low or informational issues that rarely
+        matter) and the steps marked "full_only" in its workflow file (bookkeeping
+        and second passes). Everything unmarked stays."""
         steps = {
             (phase["id"], step.get("id") or step.get("check"))
             for phase in self.workflow_for(project).phases
@@ -102,9 +103,7 @@ class ProjectService:
         # one that covers most of its checks (the smallest of those).
         ids = {c["id"] for c in project.checklist}
         source = max(self.checklists.values(), key=lambda c: (len(ids & c.items.keys()), -len(c.items)))
-        checks = set()
-        if any(i.get("high_risk") for i in source.items.values()):
-            checks = {cid for cid, i in source.items.items() if cid in ids and not i.get("high_risk")}
+        checks = {cid for cid, i in source.items.items() if cid in ids and i.get("low_risk")}
         return checks, steps
 
     def effort(self, project: Project) -> dict:

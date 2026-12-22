@@ -265,7 +265,7 @@ def _effort_section(state) -> str:
         "**Checklist and workflow:** " + (
             "full."
             if service.effort(p)["options"][-1]["on"] else
-            "fast. Only high-risk issues matter; keep recon short and skip minor hardening topics."
+            "fast. Low-risk and informational checks are left out: spend no time on minor hardening topics."
         ),
     ]
     if not p.full_coverage:

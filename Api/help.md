@@ -15,8 +15,7 @@ wrappers, and everything they describe is here.
 **Identify yourself first.** shiftGRID is worked concurrently, so every request
 must carry `X-Agent-Id` and `X-Agent-Alias` headers (calls without them are
 rejected). `GET /api/v1/agent-id` mints an id. Do that before anything else.
-Planners and workers also send `X-Agent-Role` (see Roles); without it you may do
-everything.
+Planners and workers also send `X-Agent-Role` (see Roles).
 
 **Token, when required.** If shiftGRID listens beyond localhost, or the operator
 turned it on, every request except `GET /api/v1/help` and `GET /api/v1/agent-id` needs
@@ -117,8 +116,15 @@ start workers for (`can_focus` says if a worker could take one now).
 
 # Roles
 
-Optional. Without `X-Agent-Role` you are a general agent and may do everything
-(humans in the Web UI too). With it, shiftGRID splits the API in two:
+The operator sets per project who may work on it (Effort at the top says which):
+
+- **One agent:** one general agent, without `X-Agent-Role`, does everything.
+  Requests with a role get 409 `one_agent_project`.
+- **Several agents:** planners and workers only. Requests without a role get 409
+  `role_required`.
+
+After such a 409, do what its message says. Never add, drop or swap the header to
+get past it. With a role, shiftGRID splits the API in two:
 
 - **`planner`** plans and decides, but never tests: advance phases, set phase
   context and runs, create, accept, dismiss and abandon deepdives, reason about

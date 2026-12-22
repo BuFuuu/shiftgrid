@@ -51,7 +51,8 @@ def require_agent(
 
     The optional X-Agent-Role header ('planner' or 'worker') is checked here
     too: a call that belongs to the other role is refused with 403 (see
-    Api.roles). Without the header every call is allowed."""
+    Api.roles). Whether the header must be there or must be missing is the
+    operator's choice per project (see _check_agent_mode)."""
     if not (x_agent_id or "").strip() or not (x_agent_alias or "").strip():
         raise HTTPException(
             status_code=400,
@@ -68,40 +69,55 @@ def require_agent(
         )
     role = parse_role(x_agent_role)
     route = request.scope.get("route")
-    check_call(role, request.method, getattr(route, "path", None))
+    path = getattr(route, "path", None) or ""
     agent = Agent(id=x_agent_id.strip(), alias=x_agent_alias.strip(), role=role)
     service = get_service(request)
-    if service.is_loaded and not service.current.multi_agent:
-        _check_one_agent(service.current, agent, request.method)
+    # Listing, creating and switching projects isn't work on the loaded one.
+    if service.is_loaded and service.current.agent_mode_set and not path.startswith("/api/v1/projects"):
+        _check_agent_mode(service.current, agent, request.method)
+    check_call(role, request.method, path)
     return agent
 
 
-def _check_one_agent(project, agent: Agent, method: str) -> None:
-    """The operator set this project to one agent: no planner/worker split, and
-    only the agent that is already working may write. Everyone may read."""
+def _check_agent_mode(project, agent: Agent, method: str) -> None:
+    """The Agents option on the Scope page. One agent: a single general agent,
+    no roles. Several agents: planners and workers only. The messages say who
+    should do what next, so an agent stops instead of swapping its header."""
+    if project.multi_agent:
+        if not agent.role:
+            raise _mode_error(
+                "role_required",
+                "This project is set to several agents, so only planners and workers may use it: every request "
+                "needs X-Agent-Role: planner or worker. If you were started as one of them, send that role. "
+                "If you are a general agent that plans and tests alone, don't pick a role to get past this: stop and "
+                "tell the operator to set Agents to 'only one' (Web UI, Scope page, Effort), or to start a planner "
+                "(skill shiftgrid-planner) instead of you.",
+            )
+        return
     if agent.role:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "error": "one_agent_project",
-                "message": (
-                    "This project runs with one agent, so there is no planner/worker split. "
-                    "Leave the X-Agent-Role header out, start no sub-agents, and plan and test yourself."
-                ),
-            },
+        raise _mode_error(
+            "one_agent_project",
+            f"Only one general agent is allowed in this project, and you sent X-Agent-Role: {agent.role}. "
+            "Don't drop the header to get past this. "
+            + (
+                "Stop and report this to the agent that started you."
+                if agent.role == "worker" else
+                "Start no workers, stop, and tell the operator: for a planner with workers, set Agents to 'many allowed' "
+                "(Web UI, Scope page, Effort); otherwise start one general agent (skill shiftgrid-agent)."
+            ),
         )
     if method == "GET":
         return
     working = project.claim_solo_seat(agent.tag())
     if working:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "error": "one_agent_project",
-                "message": (
-                    f"This project runs with one agent and {working['alias']} (id {working['id']}) is working on it. "
-                    "You can read, but not write. If you are its sub-agent, report back to it instead. The place is "
-                    "free again 15 minutes after its last change; the operator can allow several agents on the Scope page."
-                ),
-            },
+        raise _mode_error(
+            "one_agent_project",
+            f"Only one general agent is allowed in this project, and {working['alias']} (id {working['id']}) is "
+            "working on it. You can read, but not write. If it started you, report back to it. Otherwise stop and "
+            "tell the operator. The place is free again 15 minutes after its last change; for several agents, the "
+            "operator sets Agents to 'many allowed' (Web UI, Scope page, Effort).",
         )
+
+
+def _mode_error(error: str, message: str) -> HTTPException:
+    return HTTPException(status_code=409, detail={"error": error, "message": message})

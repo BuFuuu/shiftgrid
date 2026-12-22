@@ -122,7 +122,11 @@ class ProjectService:
         level = effort_level(points)
         return {
             "options": [
-                {"key": key, "on": on[key], "points": p, "locked": locked and key == "coverage"}
+                {
+                    "key": key, "on": on[key], "points": p,
+                    "locked": locked and key == "coverage",
+                    "unset": key == "agents" and not project.agent_mode_set,
+                }
                 for key, p in EFFORT_POINTS.items()
             ],
             "points": points,
@@ -306,6 +310,7 @@ class ProjectService:
             "details": "",
             "notes": self._notes_template,
             "notes_required": True,
+            "multi_agent": True,
             "created_at": _now(),
             "updated_at": _now(),
         }

@@ -1,8 +1,10 @@
-"""Planner and worker roles (the optional X-Agent-Role header).
+"""Planner and worker roles (the X-Agent-Role header).
 
 An agent may send `X-Agent-Role: planner` or `X-Agent-Role: worker`. Without
 the header it is a general agent and may make every call, like the operator in
-the Web UI. With it, the API splits in two:
+the Web UI. The project's Agents option decides who is let in: one general
+agent, or planners and workers only (Api.deps). With the header, the API
+splits in two:
 
 - planners plan and decide, but never test;
 - workers test, but never plan or decide.
@@ -15,8 +17,7 @@ check_step_command_log); attaching raw captures, scripts and artifacts is worker
 PUT /endpoint/{id} is open too, but its status moves follow the dedicated
 calls (see endpoint_status_owner).
 
-This is a guard rail, not security: an agent that leaves the header out may
-do everything. The point is to keep each role on its own kind of work, so a
+This is a guard rail, not security: the header is the agent's own word. The point is to keep each role on its own kind of work, so a
 planner's context never fills with tool output.
 """
 

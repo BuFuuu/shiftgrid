@@ -65,12 +65,13 @@ If you know you are a **subagent** (shorter-lived, more temporal), do not touch
 `/tmp/.shiftgrid-agent-id-<uuid>` with the same two lines (id on line 1, alias
 on line 2), and use those values in your headers.
 
-## Role (optional)
+## Role
 If you were started as a **planner** or a **worker**, also send
 `X-Agent-Role: planner` or `X-Agent-Role: worker` on every request. Planners
 plan and decide but never test; workers test but never plan or decide. Calls
 that belong to the other role are refused (403). Without the header you are a
-general agent and may do everything. See the Roles section of `GET /api/v1/help`.
+general agent and may do everything. The operator decides per project whether it
+takes one general agent or planners and workers. See the Roles section of `GET /api/v1/help`.
 """
 
 _DEFAULT_TEMPLATE = (Path(__file__).resolve().parent / "help.md").read_text(encoding="utf-8")
@@ -257,10 +258,15 @@ def _effort_section(state) -> str:
             f"at most {QUICK_MAX_INTENTS} intents each. Start one only for a strong lead and take the most direct way."
         ),
         "**Agents:** " + (
-            "several may work at once. If you can start sub-agents, be the planner and start one worker per item. "
-            "Agents don't talk to each other; they share results through shiftGRID."
-            if p.multi_agent else
-            "one. Do the whole test yourself: start no sub-agents and send no `X-Agent-Role`."
+            "one general agent. Do the whole test yourself: start no sub-agents and send no `X-Agent-Role`. "
+            "Planners and workers are refused."
+            if not p.multi_agent else
+            "a planner and its workers. Every request needs `X-Agent-Role`; general agents are refused. If you were "
+            "started without a role and can start sub-agents, be the planner; if you can't, stop and ask the operator "
+            "to set Agents to 'only one'. The planner starts one worker per item. Agents don't talk to each other; they share results through shiftGRID."
+            if p.agent_mode_set else
+            "one general agent, or a planner with one worker per item. Agents don't talk to each other; they share "
+            "results through shiftGRID."
         ),
         "**Checklist and workflow:** " + (
             "full."

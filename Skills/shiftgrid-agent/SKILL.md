@@ -15,6 +15,11 @@ results. You send no `X-Agent-Role` header, so every call is open to you. If the
 work is split instead, use `shiftgrid-planner` (plans, never tests) or
 `shiftgrid-worker` (tests one item, never plans).
 
+This works when the project's Agents option is set to **only one**. If calls are
+refused with `role_required`, the project takes planners and workers only: stop
+and tell the operator to change Agents under Effort on the Scope page, or to
+start a planner. Never pick a role to get past it.
+
 **Token, when required.** If shiftGRID runs beyond localhost, or the operator
 turned it on, every request except `GET /api/v1/help` and `GET /api/v1/agent-id`
 needs `Authorization: Bearer <token>` (`/help` opens with a notice when it

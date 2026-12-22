@@ -47,6 +47,13 @@ class EffortMixin:
         return bool(self.data.get("multi_agent", True))
 
     @property
+    def agent_mode_set(self) -> bool:
+        """False for projects from before the agents option, until the operator
+        flips it. Those take agents with and without a role, as they always did,
+        so an update never locks out an agent in the middle of a test."""
+        return "multi_agent" in self.data
+
+    @property
     def full_coverage(self) -> bool:
         return bool(self.data.get("full_coverage", True))
 

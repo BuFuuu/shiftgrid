@@ -40,9 +40,10 @@ Never write it into notes, observations or findings.
    `X-Agent-Alias` and **`X-Agent-Role: planner`** on every request.
 2. **Read the live guide** once: `GET /api/v1/help` (with the role header it
    lists only your calls). Follow it over this summary where they differ. Its
-   Effort section says what the test may cost. If it says **one agent**, stop
-   being a planner: drop `X-Agent-Role`, start no workers, and work the way the
-   `shiftgrid-agent` skill describes.
+   Effort section says what the test may cost. If it says **one general
+   agent**, or calls are refused with `one_agent_project`, start no workers and
+   stop. Tell the operator to set Agents to "many allowed" under Effort on the Scope page,
+   or to start one agent with the `shiftgrid-agent` skill.
 
 ## The loop
 

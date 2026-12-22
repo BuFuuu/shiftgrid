@@ -258,7 +258,7 @@
   {% set effort_text = {
     'notes': ('Notes', 'optional', 'mandatory', '# Note-taking\nOn: agents update the project notes with everything they finish.\nOff: notes are optional. Saves a little time and tokens.'),
     'deepdives': ('Deepdives', 'short', 'long', '# Deepdives\nOn: a deepdive may follow up to 25 intents (or the budget you give it).\nOff: 5 at most, so agents only take the most direct way.'),
-    'agents': ('Agents', 'one', 'many', '# Agents\nOn: a planner may start many workers, side by side.\nOff: one agent does everything. Much cheaper, but slower to get around.'),
+    'agents': ('Agents', 'only one', 'many allowed', '# Agents\nOn: a planner and its workers. Agents without a role are refused.\nOff: one general agent does everything. Planners and workers are refused. Much cheaper.'),
     'coverage': ('Checklist', 'skip low risk', 'full', '# Checklist and workflow\nOn: every check and every step.\nOff: leaves out low-risk and info checks that rarely matter, and extra review steps. Work already started is kept.'),
   } %}
   <section class="panel effort-panel" id="effort">
@@ -268,7 +268,7 @@
       {% set t = effort_text[o.key] %}
       <button type="button" class="effort-option eo-{{ o.key }}" role="switch" aria-checked="{{ 'true' if o.on else 'false' }}" aria-label="{{ t[0] }}: {{ t[2] }}" data-option="{{ o.key }}"
               data-off="{{ t[1] }}" data-on="{{ t[2] }}" {% if o.locked %}aria-disabled="true"{% endif %}
-              data-tooltip="{{ t[3] }}{% if o.locked %}{{ '\n' }}**Fixed here:** nothing in this project is low risk.{% endif %}">
+              data-tooltip="{{ t[3] }}{% if o.locked %}{{ '\n' }}**Fixed here:** nothing in this project is low risk.{% endif %}{% if o.unset %}{{ '\n' }}**Not set yet:** this older project takes both until you flip the switch.{% endif %}">
         <span class="effort-icon">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             {%- if o.key == 'notes' %}<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>

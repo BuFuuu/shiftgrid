@@ -69,3 +69,5 @@ is already in shiftGRID.
   `.../scripts` on a step), not passed off as a captured 3rd-party byte.
 - If a call is refused with `role_not_allowed`, it is planner work: note it in
   your observations and report it instead of working around it.
+- If calls are refused with `one_agent_project`, the project takes no workers:
+  stop and report that to your planner. Never drop the role header.

@@ -236,4 +236,4 @@ def operator_docs():
 
 # Resource view handlers attach to web_bp on import. Imported last so web_bp and
 # the shared helpers above already exist when each module binds to them.
-from .views import notes, checklist, endpoints, deepdives, workflow, findings, agent_guide  # noqa: E402
+from .views import notes, checklist, endpoints, deepdives, workflow, findings, agent_guide, timezone  # noqa: E402

@@ -17,6 +17,8 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.openapi.docs import get_swagger_ui_html
 from pydantic import BaseModel
 
+from Domain import QUICK_MAX_INTENTS
+
 from .roles import ROLES, owner_of_call, parse_role
 
 ENDPOINTS_TOKEN = "{{ENDPOINTS}}"
@@ -236,11 +238,53 @@ def _endpoint_listing(spec_provider, role: str | None = None) -> str:
     return _api_description_cache[role]
 
 
+def _effort_section(state) -> str:
+    """How much effort the operator wants in the loaded project (the options on
+    the Scope page), as the guide's first section. Nothing without a project."""
+    service = getattr(state, "service", None)
+    if service is None or not service.is_loaded:
+        return ""
+    p = service.current
+    lines = [
+        "**Notes:** " + (
+            "every commit needs a notes diff."
+            if p.notes_required else
+            "optional. Write down only what the rest of the test needs."
+        ),
+        "**Deepdives:** " + (
+            "full intent budget."
+            if p.full_deepdives else
+            f"at most {QUICK_MAX_INTENTS} intents each. Start one only for a strong lead and take the most direct way."
+        ),
+        "**Agents:** " + (
+            "several may work at once. If you can start sub-agents, be the planner and start one worker per item. "
+            "Agents don't talk to each other; they share results through shiftGRID."
+            if p.multi_agent else
+            "one. Do the whole test yourself: start no sub-agents and send no `X-Agent-Role`."
+        ),
+        "**Checklist and workflow:** " + (
+            "full."
+            if service.effort(p)["options"][-1]["on"] else
+            "fast. Only high-risk issues matter; keep recon short and skip minor hardening topics."
+        ),
+    ]
+    if not p.full_coverage:
+        lines.append(
+            "If the target clearly calls for a check that was left out, `GET /api/v1/checklist/titles?left_out=true` "
+            "lists them, and focusing a global one brings it back. Do that rarely."
+        )
+    return (
+        "# Effort\n\nThe operator chose how much this test may cost in tokens and time. "
+        "This wins over the rest of the guide and over your skill.\n\n"
+        + "\n".join(f"- {line}" for line in lines) + "\n\n"
+    )
+
+
 def help_parts(api_app, role: str | None = None) -> tuple[str, str, str]:
     """The agent guide as GET /api/v1/help builds it for `role`, in three
     parts: the text before the endpoint listing, the listing (only the calls
     the role may make), and the text after it. Used by the operator UI."""
-    template = getattr(api_app.state, "help_template", _DEFAULT_TEMPLATE)
+    template = _effort_section(api_app.state) + getattr(api_app.state, "help_template", _DEFAULT_TEMPLATE)
     if ENDPOINTS_TOKEN not in template:
         return template, "", ""
     before, after = template.split(ENDPOINTS_TOKEN, 1)
@@ -289,7 +333,7 @@ def build_help_router(help_template: str = _DEFAULT_TEMPLATE) -> APIRouter:
         """Front door for agents. Always start here. With X-Agent-Role, the
         endpoint listing shows only the calls your role may make."""
         role = parse_role(x_agent_role)
-        body = _token_notice(request) + help_template
+        body = _token_notice(request) + _effort_section(request.app.state) + help_template
         if ENDPOINTS_TOKEN in body:
             listing = _endpoint_listing(request.app.openapi, role)
             if role is not None:

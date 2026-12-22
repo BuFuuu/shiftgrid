@@ -4,6 +4,7 @@
   "items": [
     {
       "id": "instance_anonymous_access",
+      "high_risk": true,
       "title": "Anonymous / all-employee exposure",
       "category": "exposure",
       "category_name": "Exposure & Access Hygiene",
@@ -31,6 +32,7 @@
     },
     {
       "id": "global_secret_sweep",
+      "high_risk": true,
       "title": "Instance-wide secret sweep",
       "category": "secrets",
       "category_name": "Credentials & Secrets",
@@ -49,6 +51,7 @@
     },
     {
       "id": "global_infra_sweep",
+      "high_risk": true,
       "title": "Instance-wide infrastructure / access sweep",
       "category": "infra",
       "category_name": "Infrastructure & Access Docs",
@@ -58,6 +61,7 @@
     },
     {
       "id": "space_credentials_search",
+      "high_risk": true,
       "title": "Search space for credentials/secrets",
       "category": "secrets",
       "category_name": "Credentials & Secrets",
@@ -76,6 +80,7 @@
     },
     {
       "id": "space_infra_access_search",
+      "high_risk": true,
       "title": "Search space for infra / access docs",
       "category": "infra",
       "category_name": "Infrastructure & Access Docs",

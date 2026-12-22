@@ -38,6 +38,9 @@ def project_info(service: ProjectService = Depends(require_loaded)):
         updated_at=d.get("updated_at", 0),
         notes_required=p.notes_required,
         observations_required=p.observations_required,
+        full_deepdives=p.full_deepdives,
+        multi_agent=p.multi_agent,
+        full_coverage=p.full_coverage,
     )
 
 

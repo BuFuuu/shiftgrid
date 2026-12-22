@@ -16,7 +16,7 @@ class CreateDeepdiveRequest(StrictRequest):
     goal: str = Field(description="What reaching the end means, concretely enough to prove with facts.")
     origin: str = Field("", description="Where we start: what is already known (finding, check result, fact).")
     endpoint_ids: list[str] = Field(default_factory=list, description="Endpoints this deepdive is about.")
-    max_intents: int | None = Field(None, description="Intent budget (default 25, max 100).")
+    max_intents: int | None = Field(None, description="Intent budget (default 25, max 100; at most 5 if the project keeps deepdives short).")
 
 
 class SuggestDeepdiveRequest(StrictRequest):

@@ -1,7 +1,7 @@
 {% extends "project_base.html" %}
 {% block title %}Checklist - {{ project.name }}{% endblock %}
 {% block content_class %}checklist-content{% endblock %}
-{% block page_subtitle %}<span class="page-header-subtitle">{{ project.checklist | length }} checks</span>{% endblock %}
+{% block page_subtitle %}<span class="page-header-subtitle">{{ project.active_checklist | length }} checks{% set left_out = (project.checklist | length) - (project.active_checklist | length) %}{% if left_out %} · {{ left_out }} left out by the fast checklist{% endif %}</span>{% endblock %}
 {% block content %}
 {% macro category_icon(category) %}
   {% if 'auth' in category or 'credential' in category %}

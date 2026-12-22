@@ -14,14 +14,18 @@ from Domain import (
 from .schemas import NextAction
 
 
-def _optional_notes_hint() -> NextAction:
+def _optional_notes_hint(project) -> NextAction:
     return NextAction(
         action="edit_notes",
         method="PATCH",
         path="/api/v1/notes",
         why=(
-            "MUST PATCH /api/v1/notes if you gathered any important info during this action. "
-            "Edit-tool semantics: provide `old_string` (must match current notes verbatim and "
+            (
+                "MUST PATCH /api/v1/notes if you gathered any important info during this action. "
+                if project.notes_required
+                else "Notes are optional in this project: PATCH /api/v1/notes only with what the rest of the test needs. "
+            )
+            + "Edit-tool semantics: provide `old_string` (must match current notes verbatim and "
             "uniquely) and `new_string`. Read GET /api/v1/notes first so you know the current "
             "content. Header inside <immutable>…</immutable> is read-only. "
             "Keep notes brief — short-term memory only, not a transcript."
@@ -47,7 +51,7 @@ def _update_notes_hint(project) -> NextAction:
             ),
             example_body={"old_string": "# Weaknesses\n", "new_string": "# Weaknesses\n- SQLi at /login (finding: ab12cd34)\n"},
         )
-    return _optional_notes_hint()
+    return _optional_notes_hint(project)
 
 
 _NOTES_REQUIRED_EXAMPLE = {

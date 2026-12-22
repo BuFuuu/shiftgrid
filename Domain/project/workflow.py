@@ -380,11 +380,13 @@ class WorkflowMixin:
     def phase_runs(self, workflow: Workflow, phase_id: str) -> "int | str":
         """Effective run count for a phase (total times it runs): the operator's
         per-run override in workflow_phases[phase_id]['runs'] if set, else the
-        workflow file's phase['runs'] default. Normalized to a positive int or
+        workflow file's phase['runs'] default (always once in a fast workflow). Normalized to a positive int or
         'indefinite'; 1 means run once (no looping)."""
         override = (self.workflow_phases.get(phase_id) or {}).get("runs")
         if override is not None:
             return _normalize_runs(override)
+        if not self.full_coverage:
+            return 1
         src = workflow.phase(phase_id) or {}
         return _normalize_runs(src.get("runs"))
 
@@ -565,7 +567,7 @@ class WorkflowMixin:
         work can never overshoot the total."""
         wf_done, wf_total = self._workflow_step_counts(workflow)
         global_done, global_total = self.global_check_counts()
-        per_endpoint_checks = len(self._per_endpoint_check_ids())
+        per_endpoint_checks = sum(1 for c in self.active_checklist if c.get("scope") == "per_endpoint")
         estimated_endpoints = max(ESTIMATED_ENDPOINTS, len(self.endpoints))
         ep_total = per_endpoint_checks * estimated_endpoints
         ep_done = self.completed_endpoint_check_count()
@@ -608,7 +610,7 @@ class WorkflowMixin:
         key = self._step_key(phase_id, step_id)
         s = self.workflow_steps.get(key) or {}
         # back-compat: an earlier draft of this feature used "muted"
-        return bool(s.get("disabled") or s.get("muted"))
+        return bool(s.get("disabled") or s.get("muted") or s.get("left_out"))
 
     def set_step_disabled(self, phase_id: str, step_id: str, disabled: bool) -> dict:
         key = self._step_key(phase_id, step_id)
@@ -617,6 +619,7 @@ class WorkflowMixin:
         )
         state["disabled"] = bool(disabled)
         state.pop("muted", None)
+        state.pop("left_out", None)
         state["ts"] = _now()
         return dict(state)
 
@@ -867,7 +870,7 @@ class WorkflowMixin:
         out = dict(state) if state else {"status": "pending", "observations": "", "ts": None}
         out.setdefault("description", "")
         out.setdefault("examples", "")
-        out["disabled"] = bool(out.get("disabled") or out.get("muted"))
+        out["disabled"] = bool(out.get("disabled") or out.get("muted") or out.get("left_out"))
         out.pop("muted", None)
         # back-compat: the step status was once "in_progress"; it is now "focused"
         if out.get("status") == "in_progress":

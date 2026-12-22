@@ -67,6 +67,9 @@ class ChecksMixin:
                             f"{{\"decisions\": [{{\"check_id\": ..., \"run\": true}}, {{\"check_id\": ..., \"run\": false, \"reason\": ...}}]}}"
                         )
         r = self._get_or_init_result(item, endpoint_id)
+        if scope == "global" and status == "focused":
+            # Working a check the fast checklist left out brings it back.
+            item.pop("left_out", None)
 
         # Mandatory focus gate for global-scope checks: claim the check
         # (status='focused') before recording any result on it. Setting 'focused'
@@ -283,7 +286,7 @@ class ChecksMixin:
         checklist page's progress meter and the advance gate use."""
         total = 0
         done = 0
-        for item in self.checklist:
+        for item in self.active_checklist:
             if item.get("scope") != "global":
                 continue
             total += 1
@@ -294,7 +297,7 @@ class ChecksMixin:
 
     def _pending_global_checks(self) -> list[dict]:
         out = []
-        for item in self.checklist:
+        for item in self.active_checklist:
             if item.get("scope") != "global":
                 continue
             r = (item.get("results") or {}).get("_global") or {}
@@ -308,7 +311,7 @@ class ChecksMixin:
         check counts as settled even if it predates auto-finish, so it never
         lingers in the 'what's next' count or blocks the gate."""
         out = []
-        for item in self.checklist:
+        for item in self.active_checklist:
             if item.get("scope") != "global":
                 continue
             r = (item.get("results") or {}).get("_global") or {}

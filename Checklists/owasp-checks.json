@@ -22,6 +22,7 @@
     },
     {
       "id": "quick_exposed_files",
+      "high_risk": true,
       "title": "Exposed sensitive files",
       "category": "quick_config",
       "category_name": "Quick Config Checks",
@@ -41,6 +42,7 @@
 
     {
       "id": "auth_weak_authentication",
+      "high_risk": true,
       "title": "Weak authentication",
       "category": "auth_failures",
       "category_name": "Authentication & Sessions",
@@ -50,6 +52,7 @@
     },
     {
       "id": "auth_session_management",
+      "high_risk": true,
       "title": "Session management flaws",
       "category": "auth_failures",
       "category_name": "Authentication & Sessions",
@@ -114,6 +117,7 @@
 
     {
       "id": "access_idor",
+      "high_risk": true,
       "title": "IDOR / broken object access",
       "category": "access_control",
       "category_name": "Broken Access Control",
@@ -123,6 +127,7 @@
     },
     {
       "id": "access_function_level_authz",
+      "high_risk": true,
       "title": "Missing function-level authz",
       "category": "access_control",
       "category_name": "Broken Access Control",
@@ -132,6 +137,7 @@
     },
     {
       "id": "injection_sqli",
+      "high_risk": true,
       "title": "SQL injection",
       "category": "injection",
       "category_name": "Injection",
@@ -141,6 +147,7 @@
     },
     {
       "id": "injection_command",
+      "high_risk": true,
       "title": "OS command injection",
       "category": "injection",
       "category_name": "Injection",
@@ -150,6 +157,7 @@
     },
     {
       "id": "injection_path_traversal",
+      "high_risk": true,
       "title": "Path traversal / LFI",
       "category": "injection",
       "category_name": "Injection",
@@ -159,6 +167,7 @@
     },
     {
       "id": "xss_injection",
+      "high_risk": true,
       "title": "Cross-site scripting (XSS)",
       "category": "cross_site",
       "category_name": "Cross-Site Attacks",
@@ -177,6 +186,7 @@
     },
     {
       "id": "ssrf",
+      "high_risk": true,
       "title": "Server-side request forgery",
       "category": "ssrf",
       "category_name": "Server-Side Request Forgery",

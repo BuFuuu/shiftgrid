@@ -3,14 +3,10 @@
 {% block content_class %}scope-content{% endblock %}
 {% block content %}
 <style>
-  /* Two rows of two cards with the same column split, so edges line up:
-     scope | target context, then options | credentials. Equal row heights
-     make all four cards the same height (the tallest one sets it); the text
-     boxes inside still size to their content. */
+  /* Scope | target context, then effort and credentials over the full width. */
   .scope-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
-    grid-auto-rows: 1fr;
     gap: 18px;
   }
   .scope-grid > .panel { margin-bottom: 0; }
@@ -60,11 +56,119 @@
     background: var(--ic-scope);
   }
 
-  /* Options card: rows sit flush with the card padding. */
-  .scope-grid .options-panel { padding: 20px 22px; }
-  .scope-grid .option-row:first-of-type { padding-top: 0; }
-  .scope-grid .option-row:last-of-type { padding-bottom: 0; }
-  .scope-grid .option-row select { max-width: 180px; }
+  .effort-panel, .wide-panel { grid-column: 1 / -1; }
+
+  /* Effort: each option has one color, on its key and on its bars. */
+  .eo-notes     { --opt: var(--sp-orange); }
+  .eo-deepdives { --opt: var(--sp-magenta); }
+  .eo-agents    { --opt: var(--sp-blue); }
+  .eo-coverage  { --opt: var(--sp-green); }
+  .effort-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .effort-option {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font: inherit; text-align: left;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, transform 0.1s;
+  }
+  .effort-option:hover { border-color: var(--opt); }
+  .effort-option:active { transform: translateY(1px); }
+  .effort-option:focus-visible { outline: 2px solid var(--opt); outline-offset: 2px; }
+  .effort-option[aria-checked="true"] {
+    background: color-mix(in srgb, var(--opt) 9%, var(--panel));
+    border-color: color-mix(in srgb, var(--opt) 45%, var(--border));
+  }
+  .effort-option[aria-disabled="true"] { cursor: default; opacity: 0.6; }
+  .effort-icon { display: inline-flex; color: var(--muted); transition: color 0.2s; }
+  .effort-option[aria-checked="true"] .effort-icon { color: var(--opt); }
+  .effort-option[aria-checked="false"] .effort-crew { display: none; }
+  .effort-label { flex: 1 1 auto; min-width: 0; display: grid; line-height: 1.25; }
+  .effort-label b { font-size: 13.5px; font-weight: 600; }
+  .effort-label small { font-family: var(--vt-accent-font); font-size: 16px; color: var(--muted); }
+  .effort-option[aria-checked="true"] small { color: var(--opt); }
+  .effort-switch {
+    flex: 0 0 auto;
+    width: 34px; height: 18px; padding: 2px;
+    border: 1px solid var(--border-2); border-radius: 5px;
+    background: var(--panel);
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .effort-switch::after {
+    content: ""; display: block;
+    width: 13px; height: 100%;
+    border-radius: 2.5px;
+    background: var(--border-2);
+    transition: transform 0.18s ease, background 0.2s;
+  }
+  .effort-option[aria-checked="true"] .effort-switch { border-color: var(--opt); background: color-mix(in srgb, var(--opt) 22%, var(--panel)); }
+  .effort-option[aria-checked="true"] .effort-switch::after { transform: translateX(15px); background: var(--opt); }
+
+  /* The meter: a hi-fi display, dark in both themes like the real thing. It
+     redeclares the dark spectrum so bars and level glow the same in both. */
+  .effort-meter {
+    --sp-blue: #1C9CEC; --sp-cyan: #22D3EE; --sp-green: #4ADE80; --sp-amber: #FACC15;
+    --sp-orange: #FB923C; --sp-magenta: #D946EF; --sp-red: #F87171;
+    --lv: var(--sp-cyan); --glow: 0;
+    position: relative; isolation: isolate; overflow: hidden;
+    display: grid; grid-template-columns: 230px minmax(0, 1fr); align-items: center; gap: 28px;
+    margin-top: 14px; padding: 18px 26px 14px;
+    background: #0b0d14;
+    border: 1px solid #262c38; border-radius: 12px;
+    box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6);
+    color: var(--lv);
+  }
+  .effort-meter[data-level="1"] { --lv: var(--sp-green);   --glow: 0.25; }
+  .effort-meter[data-level="2"] { --lv: var(--sp-amber);   --glow: 0.45; }
+  .effort-meter[data-level="3"] { --lv: var(--sp-orange);  --glow: 0.7; }
+  .effort-meter[data-level="4"] { --lv: var(--sp-magenta); --glow: 1; }
+  /* Neon grid floor: the more the test costs, the brighter it gets. */
+  .effort-meter::before {
+    content: ""; position: absolute; z-index: -1;
+    left: -20%; right: -20%; bottom: 0; height: 150px;
+    background:
+      repeating-linear-gradient(90deg, var(--lv) 0 1.5px, transparent 1.5px 56px),
+      repeating-linear-gradient(0deg, var(--lv) 0 2px, transparent 2px 30px);
+    transform: perspective(200px) rotateX(62deg); transform-origin: 50% 100%;
+    -webkit-mask-image: linear-gradient(0deg, #000, transparent);
+    mask-image: linear-gradient(0deg, #000, transparent);
+    opacity: calc(0.08 + var(--glow) * 0.42);
+    transition: opacity 0.5s;
+  }
+  /* Scanlines. */
+  .effort-meter::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px);
+  }
+  .effort-readout { display: flex; align-items: center; gap: 16px; }
+  .effort-pixel { flex: 0 0 auto; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--lv) 60%, transparent)); }
+  .effort-name {
+    font-family: var(--vt-accent-font); font-size: 38px; line-height: 1;
+    text-transform: uppercase; white-space: nowrap;
+    text-shadow: 0 0 12px color-mix(in srgb, var(--lv) 65%, transparent);
+  }
+  .effort-readout.is-new { animation: effort-new 0.45s steps(5) both; }
+  @keyframes effort-new { 0% { opacity: 0; transform: translateY(8px); } 40% { opacity: 1; } 60% { opacity: 0.3; } 100% { opacity: 1; transform: none; } }
+  .effort-bars { display: flex; align-items: flex-end; gap: 5px; height: 62px; }
+  .effort-bars i {
+    flex: 1 1 0; height: calc(22% + var(--i) * 3.39%);
+    background: #232a38; border-radius: 1px;
+    transform: skewX(-12deg);
+    transition: background 0.15s calc(var(--i) * 14ms), box-shadow 0.15s calc(var(--i) * 14ms);
+  }
+  .effort-bars i.on { background: var(--opt); box-shadow: 0 0 9px color-mix(in srgb, var(--opt) 55%, transparent); }
+  .effort-ends {
+    display: flex; justify-content: space-between; margin-top: 7px;
+    font-family: var(--vt-accent-font); font-size: 15px; line-height: 1; color: #8b93a7;
+  }
+  @media (max-width: 760px) { .effort-meter { grid-template-columns: minmax(0, 1fr); gap: 14px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .effort-readout.is-new { animation: none; }
+    .effort-bars i { transition: none; }
+  }
 
   /* Credentials */
   .cred-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 12px; }
@@ -91,8 +195,8 @@
   .cred-add input { min-width: 0; }
 
   @media (max-width: 1100px) {
-    /* Stacked: equal heights would only add empty space. */
-    .scope-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+    .scope-grid { grid-template-columns: minmax(0, 1fr); }
+    .effort-options { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 640px) {
     .cred-add { grid-template-columns: minmax(0, 1fr); }
@@ -173,44 +277,110 @@
     </form>
   </section>
 
-  <section class="panel options-panel">
-    <div class="panel-head"><h2>Project options</h2></div>
-    <div class="option-row">
-      <div class="option-info">
-        <span class="option-label">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          Mandatory note-taking
+  {# Effort: what this test may cost in tokens and time. Four options, and a
+     meter that adds up their (never shown) points. Rendered by the script below
+     from the server's numbers, so page load and click use the same code. #}
+  {% set effort_text = {
+    'notes': ('Notes', 'optional', 'mandatory', '# Note-taking\nOn: agents update the project notes with everything they finish.\nOff: notes are optional. Saves a little time and tokens.'),
+    'deepdives': ('Deepdives', 'short', 'long', '# Deepdives\nOn: a deepdive may follow up to 25 intents (or the budget you give it).\nOff: 5 at most, so agents only take the most direct way.'),
+    'agents': ('Agents', 'one', 'many', '# Agents\nOn: a planner may start many workers, side by side.\nOff: one agent does everything. Much cheaper, but slower to get around.'),
+    'coverage': ('Checklist', 'high risk', 'full', '# Checklist and workflow\nOn: every check and every step.\nOff: only high-risk checks and a short workflow. Work already started is kept. Saves the most.'),
+  } %}
+  <section class="panel effort-panel" id="effort">
+    <div class="panel-head"><h2>Effort</h2></div>
+    <div class="effort-options">
+      {% for o in effort.options %}
+      {% set t = effort_text[o.key] %}
+      <button type="button" class="effort-option eo-{{ o.key }}" role="switch" aria-checked="{{ 'true' if o.on else 'false' }}" aria-label="{{ t[0] }}: {{ t[2] }}" data-option="{{ o.key }}"
+              data-off="{{ t[1] }}" data-on="{{ t[2] }}" {% if o.locked %}aria-disabled="true"{% endif %}
+              data-tooltip="{{ t[3] }}{% if o.locked %}{{ '\n' }}**Fixed here:** {{ 'this workflow has no short version.' if o.on else 'this workflow is the short version already.' }}{% endif %}">
+        <span class="effort-icon">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            {%- if o.key == 'notes' %}<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+            {%- elif o.key == 'deepdives' %}<circle cx="5.5" cy="5.5" r="2.5"/><path d="M12 9l3 3-3 3-3-3z"/><circle cx="18.5" cy="18.5" r="2.5"/><path d="M7.3 7.3l3.1 3.1M13.6 13.6l3.1 3.1"/>
+            {%- elif o.key == 'agents' %}<circle cx="12" cy="8.5" r="3.2"/><path d="M6.5 19.5c0-3.3 2.3-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/><g class="effort-crew"><path d="M6.6 10.8a2.5 2.5 0 1 1 .6-4.6M17.4 10.8a2.5 2.5 0 1 0-.6-4.6M4.6 13.7c-1.9.7-3 2.3-3 4.5M19.4 13.7c1.9.7 3 2.3 3 4.5"/></g>
+            {%- else %}<path d="M12 2.5l8 3v5.5c0 5-3.4 8.6-8 10.5-4.6-1.9-8-5.5-8-10.5V5.5l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>{% endif -%}
+          </svg>
         </span>
-        <span class="option-desc">Agents must attach a notes diff on every finish &amp; done call (phase advance is exempt). The web UI is unaffected.</span>
-      </div>
-      <form method="post" action="{{ url_for('scope_bp.set_notes_required') }}" style="display:contents;">
-        <label class="toggle-switch" title="When on, agents must pass notes_old_string + notes_new_string on finish / done calls (Edit-tool semantics). Phase advance never requires a notes diff. Web UI is not gated.">
-          <input type="checkbox" name="notes_required" value="1"
-                 {% if project.notes_required %}checked{% endif %}
-                 onchange="this.closest('form').submit()">
-          <span class="toggle-track"></span>
-        </label>
-      </form>
+        <span class="effort-label"><b>{{ t[0] }}</b><small></small></span>
+        <span class="effort-switch" aria-hidden="true"></span>
+      </button>
+      {% endfor %}
     </div>
-    <div class="option-row">
-      <div class="option-info">
-        <span class="option-label">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
-          Timezone
-        </span>
-        <span class="option-desc">All timestamps in this project are shown in this timezone.</span>
+    <div class="effort-meter" id="effort-meter" role="meter" aria-label="What this setup costs" aria-valuemin="0" aria-valuemax="4">
+      <div class="effort-readout">
+        <svg class="effort-pixel" viewBox="0 0 12 12" width="48" height="48" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor"/></svg>
+        <span class="effort-name"></span>
       </div>
-      <form method="post" action="{{ url_for('scope_bp.set_timezone') }}" style="display:contents;">
-        <select name="timezone" onchange="this.closest('form').submit()" aria-label="Project timezone">
-          {% for tz in timezone_choices %}
-            <option value="{{ tz }}" {% if project.timezone == tz %}selected{% endif %}>{{ tz }}</option>
-          {% endfor %}
-        </select>
-      </form>
+      <div class="effort-scale" aria-hidden="true">
+        <div class="effort-bars">{% for i in range(effort.max) %}<i style="--i:{{ i }}"></i>{% endfor %}</div>
+        <div class="effort-ends"><span>fast &amp; cheap</span><span>full testing</span></div>
+      </div>
     </div>
+    <script>
+      (function () {
+        var LEVELS = [
+          { tip: 'Only the surface. The fastest and cheapest look.',
+            icon: '............|..###.......|.#####......|..###.......|............|......##....|.....#..#...|....#....#.#|............|##.###.###.#|............|..###.###...' },
+          { tip: 'Quick, with a bit more care.',
+            icon: '......####..|.....####...|....####....|...####.....|..########..|.....####...|....####....|...####.....|..###.......|..##........|..#.........|............' },
+          { tip: 'A balanced test.',
+            icon: '............|.....#......|.....#......|....###.....|....#.#.....|....#.#.....|#####.#.####|......#.#...|......###...|.......#....|.......#....|............' },
+          { tip: 'Thorough. Takes long and uses many tokens.',
+            icon: '............|............|.##......##.|.##......##.|###......###|############|############|###......###|.##......##.|.##......##.|............|............' },
+          { tip: 'Everything on. The longest and most expensive test.',
+            icon: '........###.|###.###.###.|###.###.###.|###.###.....|........###.|###.###.###.|###.###.###.|###.###.....|............|###.###.###.|###.###.###.|###.###.###.' }
+        ];
+        var panel = document.getElementById('effort'), meter = document.getElementById('effort-meter');
+        var bars = meter.querySelectorAll('.effort-bars i');
+        var level = null;
+
+        function draw(effort) {
+          // Lit bars fill up from the left, each option's share in its own color.
+          var owners = [];
+          effort.options.forEach(function (o) {
+            var b = panel.querySelector('[data-option="' + o.key + '"]');
+            b.setAttribute('aria-checked', String(o.on));
+            b.querySelector('small').textContent = o.on ? b.dataset.on : b.dataset.off;
+            for (var n = 0; o.on && n < o.points; n++) owners.push(o.key);
+          });
+          bars.forEach(function (bar, i) { bar.className = owners[i] ? 'on eo-' + owners[i] : ''; });
+
+          meter.setAttribute('aria-valuenow', effort.level);
+          meter.setAttribute('aria-valuetext', effort.name);
+          if (effort.level === level) return;
+          var l = LEVELS[effort.level], path = '';
+          l.icon.split('|').forEach(function (row, y) {
+            for (var x = 0; x < row.length; x++) if (row[x] === '#') path += 'M' + x + ' ' + y + 'h1v1h-1z';
+          });
+          meter.querySelector('.effort-pixel path').setAttribute('d', path);
+          meter.querySelector('.effort-name').textContent = effort.name;
+          meter.setAttribute('data-tooltip', '# ' + effort.name + '\n' + l.tip);
+          meter.dataset.level = effort.level;
+          if (level !== null) {
+            var readout = meter.querySelector('.effort-readout');
+            readout.classList.remove('is-new');
+            void readout.offsetWidth;  // restart the animation
+            readout.classList.add('is-new');
+          }
+          level = effort.level;
+        }
+
+        panel.addEventListener('click', function (e) {
+          var b = e.target.closest('.effort-option');
+          if (!b || b.getAttribute('aria-disabled') === 'true') return;
+          var on = b.getAttribute('aria-checked') !== 'true';
+          fetch({{ url_for('scope_bp.set_effort') | tojson }}, { method: 'POST', body: new URLSearchParams({ option: b.dataset.option, on: on ? '1' : '0' }) })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(function (effort) { window.sgSeen && window.sgSeen(effort.updated_at); draw(effort); })
+            .catch(function () { location.reload(); });  // show what the server has
+        });
+        draw({{ effort | tojson }});
+      })();
+    </script>
   </section>
 
-  <section class="panel">
+  <section class="panel wide-panel">
     <div class="panel-head">
       <h2>Credentials</h2>
       {% if project.credentials %}<span class="muted small">{{ project.credentials | length }} saved</span>{% endif %}

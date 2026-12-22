@@ -11,7 +11,11 @@ from Domain import (
     Workflow,
     Checklist,
     NoProjectLoadedError,
+    EFFORT_LEVELS,
+    EFFORT_MAX,
+    EFFORT_POINTS,
     EVIDENCE_DIRS,
+    effort_level,
     ensure_builtin_checks,
     _now,
 )
@@ -81,6 +85,68 @@ class ProjectService:
 
     def save(self, project: Project) -> None:
         self._repo.save(project)
+
+    # ---- effort (the cost options on the Scope page) ----
+
+    def _fast_cuts(self, project: Project) -> tuple[set[str], set[tuple[str, str]]]:
+        """What the fast version of this project leaves out: the checks not marked
+        "high_risk" in its checklist file and the steps marked "full_only" in its
+        workflow file. A checklist without any "high_risk" mark is never cut."""
+        steps = {
+            (phase["id"], step.get("id") or step.get("check"))
+            for phase in self.workflow_for(project).phases
+            for step in phase.get("steps", [])
+            if step.get("full_only")
+        }
+        # A project doesn't store which checklist it was made from, so take the
+        # one that covers most of its checks (the smallest of those).
+        ids = {c["id"] for c in project.checklist}
+        source = max(self.checklists.values(), key=lambda c: (len(ids & c.items.keys()), -len(c.items)))
+        checks = set()
+        if any(i.get("high_risk") for i in source.items.values()):
+            checks = {cid for cid, i in source.items.items() if cid in ids and not i.get("high_risk")}
+        return checks, steps
+
+    def effort(self, project: Project) -> dict:
+        """The four cost options, their points and the level they add up to."""
+        on = {
+            "notes": project.notes_required,
+            "deepdives": project.full_deepdives,
+            "agents": project.multi_agent,
+            "coverage": project.full_coverage,
+        }
+        # Nothing to cut: the option is fixed, on "off" for a workflow that is
+        # the short version already.
+        locked = not any(self._fast_cuts(project))
+        if locked:
+            on["coverage"] = not self.workflow_for(project).fast
+        points = sum(p for key, p in EFFORT_POINTS.items() if on[key])
+        level = effort_level(points)
+        return {
+            "options": [
+                {"key": key, "on": on[key], "points": p, "locked": locked and key == "coverage"}
+                for key, p in EFFORT_POINTS.items()
+            ],
+            "points": points,
+            "max": EFFORT_MAX,
+            "level": level,
+            "name": EFFORT_LEVELS[level][1],
+        }
+
+    def set_effort(self, project: Project, key: str, value: bool) -> None:
+        if key == "notes":
+            project.set_notes_required(value)
+        elif key == "deepdives":
+            project.set_full_deepdives(value)
+        elif key == "agents":
+            project.set_multi_agent(value)
+        elif key == "coverage":
+            checks, steps = self._fast_cuts(project)
+            if not checks and not steps:
+                raise ValueError("this workflow has only one version")
+            project.set_full_coverage(value, self.workflow_for(project), checks, steps)
+        else:
+            raise ValueError(f"unknown option {key!r}")
 
     # ---- recent projects ----
 

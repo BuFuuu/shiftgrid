@@ -61,7 +61,7 @@ def get_checklist(service: ProjectService = Depends(require_loaded)):
     endpoint count. Only call it when you truly need the whole matrix at once.
     For the catalog use GET /checklist/titles; for one endpoint's results use
     GET /checklist/filter?endpoint_id=… or GET /check/{check_id}?endpoint_id=…."""
-    return service.current.checklist
+    return service.current.active_checklist
 
 
 @router.get("/checklist/categories", response_model=list[ChecklistCategorySummary])
@@ -70,7 +70,7 @@ def list_checklist_categories(service: ProjectService = Depends(require_loaded))
     p = service.current
     seen: dict[str, dict] = {}
     out: list[dict] = []
-    for item in p.checklist:
+    for item in p.active_checklist:
         cat_id = item.get("category", "uncategorized")
         entry = seen.get(cat_id)
         if entry is None:
@@ -86,8 +86,13 @@ def list_checklist_categories(service: ProjectService = Depends(require_loaded))
 
 
 @router.get("/checklist/titles", response_model=list[ChecklistTitleEntry])
-def list_checklist_titles(service: ProjectService = Depends(require_loaded)):
-    """Return only the id/title/scope/category for each check in the checklist."""
+def list_checklist_titles(
+    left_out: bool = Query(False, description="List the checks the fast checklist leaves out instead."),
+    service: ProjectService = Depends(require_loaded),
+):
+    """Return only the id/title/scope/category for each check in the checklist.
+    With left_out=true: the checks the fast checklist leaves out. Focusing a
+    global one brings it back."""
     p = service.current
     return [
         {
@@ -97,7 +102,7 @@ def list_checklist_titles(service: ProjectService = Depends(require_loaded)):
             "category": item.get("category", "uncategorized"),
             "category_name": item.get("category_name", "Uncategorized"),
         }
-        for item in p.checklist
+        for item in ([c for c in p.checklist if c.get("left_out")] if left_out else p.active_checklist)
     ]
 
 
@@ -107,7 +112,7 @@ def list_global_check_observations(service: ProjectService = Depends(require_loa
     {check_id, observations}, one per global check. Nothing else."""
     p = service.current
     out = []
-    for item in p.checklist:
+    for item in p.active_checklist:
         if item.get("scope") != "global":
             continue
         r = (item.get("results") or {}).get("_global") or {}
@@ -122,7 +127,7 @@ def list_endpoint_check_observations(service: ProjectService = Depends(require_l
     Nothing else."""
     p = service.current
     out = []
-    for item in p.checklist:
+    for item in p.active_checklist:
         if item.get("scope") != "per_endpoint":
             continue
         for endpoint_id, r in (item.get("results") or {}).items():
@@ -139,7 +144,7 @@ def next_pending_global_check(service: ProjectService = Depends(require_loaded))
     """Return one random check with scope=global and status=pending — i.e. the next task for the tester."""
     p = service.current
     candidates = [
-        item for item in p.checklist
+        item for item in p.active_checklist
         if item.get("scope") == "global"
         and (item.get("results", {}) or {}).get("_global", {}).get("status", "pending") == "pending"
     ]
@@ -159,7 +164,7 @@ def filter_checklist(
     """Filter the checklist by status / scope / category, mirroring the UI filter."""
     p = service.current
     out = []
-    for item in p.checklist:
+    for item in p.active_checklist:
         if scope and item.get("scope") != scope:
             continue
         if category and item.get("category", "uncategorized") not in category:

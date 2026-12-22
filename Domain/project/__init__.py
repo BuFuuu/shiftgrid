@@ -32,6 +32,7 @@ from .workflow import WorkflowMixin
 from .work import WorkMixin
 from .deepdive import DeepdivesMixin
 from .findings import FindingsMixin
+from .effort import EffortMixin, EFFORT_LEVELS, EFFORT_MAX, EFFORT_POINTS, QUICK_MAX_INTENTS, effort_level
 
 
 class Project(
@@ -43,6 +44,7 @@ class Project(
     WorkMixin,
     DeepdivesMixin,
     FindingsMixin,
+    EffortMixin,
     ProjectBase,
 ):
     pass

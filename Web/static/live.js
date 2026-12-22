@@ -193,6 +193,10 @@
       .catch(function () { /* network blip — try again next tick */ });
   }
 
+  // A page that saves something in the background and already shows the result
+  // passes the new updated_at here, so its own change doesn't reload it.
+  window.sgSeen = function (ts) { if (lastSeen === null || ts > lastSeen) lastSeen = ts; };
+
   // Don't poll while the tab is hidden; resume when it comes back.
   var pollTimer;
   function startPolling() {

@@ -8,7 +8,7 @@ from ..routes import web_bp, service, require_loaded, _common_ctx, OPERATOR_AGEN
 def _checklist_groups(project):
     groups = {}
     ordered = []
-    for item in project.checklist:
+    for item in project.active_checklist:
         category = item.get("category", "uncategorized")
         group = groups.get(category)
         if group is None:

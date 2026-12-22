@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ..endpoints import CHECK_LOG_SKEW_SECONDS
 from .._shared import _now, uuid, _validate_observations, _count_observation_words, DEEPDIVE_DIR
+from ..effort import QUICK_MAX_INTENTS
 from .digest import facts_by_endpoint, notes_digest
 from .graph import (
     ATTACK_CHAIN_FINAL_STEPS,
@@ -94,8 +95,14 @@ class DeepdivesMixin:
                 out.append(eid)
         return out
 
-    @staticmethod
-    def _max_intents(value) -> int:
+    def intent_budget(self, dd: dict) -> int:
+        """How many intents a deepdive may use right now: its own budget, capped
+        while the project keeps deepdives short. The stored budget is kept, so it
+        applies again once the operator switches back."""
+        own = dd.get("max_intents", DEFAULT_MAX_INTENTS)
+        return own if self.full_deepdives else min(own, QUICK_MAX_INTENTS)
+
+    def _max_intents(self, value) -> int:
         if value is None:
             return DEFAULT_MAX_INTENTS
         try:
@@ -104,6 +111,11 @@ class DeepdivesMixin:
             raise ValueError("max_intents must be a number")
         if not 1 <= n <= MAX_INTENTS_LIMIT:
             raise ValueError(f"max_intents must be between 1 and {MAX_INTENTS_LIMIT}")
+        if not self.full_deepdives and n > QUICK_MAX_INTENTS:
+            raise ValueError(
+                f"this project keeps deepdives short: max_intents can be at most {QUICK_MAX_INTENTS}. "
+                "Only the operator can lift that, on the Scope page."
+            )
         return n
 
     # ---------------------------------------------------------------- lifecycle
@@ -303,9 +315,12 @@ class DeepdivesMixin:
             })
 
         remaining = len(counted_intents(dd)) - len(to_drop) + len(prepared)
-        if remaining > dd.get("max_intents", DEFAULT_MAX_INTENTS):
+        # Only new intents can break the budget: a deepdive that is already over it
+        # (the operator made deepdives short later) can still be completed.
+        budget = self.intent_budget(dd)
+        if prepared and remaining > budget:
             raise ValueError(
-                f"deepdive {deepdive_id} would have {remaining} intents (max {dd.get('max_intents')}); "
+                f"deepdive {deepdive_id} would have {remaining} intents (max {budget}); "
                 "complete it, abandon it, or drop open intents first"
             )
         live_after = len(live_intents(dd)) - len(to_drop) + len(prepared)

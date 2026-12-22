@@ -39,6 +39,9 @@ are refused until it's claimed. You can focus several steps in the current phase
 and work them in any order (one phase at a time); for a global check or endpoint,
 hold one at a time. Finish or release it (set back to `pending`) before moving on.
 
+**Mind the effort.** With a project loaded, this guide opens with an Effort
+section: how much the operator wants this test to cost. It wins over the rest.
+
 **Note-taking is often enforced.** Many projects set `notes_required=true` (new
 projects do by default). When it's on, every commit (a step's done/skipped, a
 check's result, an endpoint's finish) must also carry a notes diff
@@ -226,7 +229,8 @@ Found a lead worth a deepdive while doing other work? Suggest it:
 `POST /api/v1/deepdives/suggest` (title, goal, why). The planner or operator
 decides. Facts are never edited: to correct one, record a new fact with
 `replaces`. A deepdive has an intent budget (`max_intents`, default 25, set at
-creation; `PUT /api/v1/deepdive/{id}/max-intents` raises it).
+creation; `PUT /api/v1/deepdive/{id}/max-intents` raises it). A project set to
+short deepdives caps it at 5.
 
 # Notes
 

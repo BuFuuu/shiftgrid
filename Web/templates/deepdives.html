@@ -55,7 +55,7 @@
       <label><span>Title</span><input type="text" name="title" required placeholder="e.g. SQL injection to admin login"></label>
       <label><span>Goal</span><textarea name="goal" rows="3" required placeholder="What reaching the end means, concretely enough to prove with facts."></textarea></label>
       <label><span>Origin</span><textarea name="origin" rows="3" placeholder="Where we start: what is already known (a finding, a check result...)."></textarea></label>
-      <label class="dd-budget-field"><span>Intent budget</span><input type="number" name="max_intents" value="25" min="1" max="100" required></label>
+      <label class="dd-budget-field"><span>Intent budget</span><input type="number" name="max_intents" value="{{ project.intent_budget({}) }}" min="1" max="{{ 100 if project.full_deepdives else project.intent_budget({}) }}" required></label>
       {{ endpoint_pick() }}
       <div class="actions"><button class="btn primary" type="submit">Start deepdive</button></div>
     </form>
@@ -132,13 +132,13 @@
           <dd>
             <form method="post" action="{{ url_for('web.set_deepdive_max_intents', deepdive_id=dd.id) }}" class="dd-budget-form">
               <span>{{ sm.intent_count }} of</span>
-              <input type="number" name="max_intents" value="{{ dd.max_intents }}" min="{{ [sm.intent_count, 1] | max }}" max="100" aria-label="Intent budget">
+              <input type="number" name="max_intents" value="{{ project.intent_budget(dd) }}" min="{{ [sm.intent_count, 1] | max }}" max="{{ 100 if project.full_deepdives else project.intent_budget({}) }}" aria-label="Intent budget">
               <span>used</span>
               <button class="btn small" type="submit">Set</button>
             </form>
           </dd>
         {% elif dd.status != 'dismissed' %}
-          <dt>Intents</dt><dd>{{ sm.intent_count }} of {{ dd.max_intents }} used</dd>
+          <dt>Intents</dt><dd>{{ sm.intent_count }} of {{ project.intent_budget(dd) }} used</dd>
         {% endif %}
       </dl>
 

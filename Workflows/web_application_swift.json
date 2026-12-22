@@ -2,6 +2,7 @@
   "id": "web_application_swift",
   "name": "Web Application (Swift)",
   "common": true,
+  "fast": true,
   "color": "#06b6d4",
   "checklist": "web_application_red_team",
   "phases": [

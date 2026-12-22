@@ -35,7 +35,7 @@ from .._common import (
 router = APIRouter()
 
 
-def _summary(dd: dict) -> dict:
+def _summary(dd: dict, p) -> dict:
     s = deepdive_summary(dd)
     return {
         "id": dd["id"],
@@ -46,7 +46,7 @@ def _summary(dd: dict) -> dict:
         "reason_focused_by": s["reason_focused_by"],
         "intents": s["intents"],
         "fact_count": s["fact_count"],
-        "max_intents": dd.get("max_intents", 25),
+        "max_intents": p.intent_budget(dd),
     }
 
 
@@ -90,9 +90,9 @@ def _next(dd: dict, agent: Agent) -> NextAction:
                       why="Every intent here is taken or explored; GET /work for something else.")
 
 
-def _detail(dd: dict, agent: Agent) -> dict:
+def _detail(dd: dict, agent: Agent, p) -> dict:
     return {
-        **_summary(dd),
+        **_summary(dd, p),
         "origin": dd.get("origin", ""),
         "why": dd.get("why", ""),
         "plan": dd.get("plan", ""),
@@ -122,7 +122,8 @@ def list_deepdives(
     """All deepdives, oldest first (summaries; GET /deepdive/{id} for the graph)."""
     if status is not None and status not in DEEPDIVE_STATUSES:
         raise HTTPException(status_code=400, detail=f"status must be one of: {', '.join(DEEPDIVE_STATUSES)}")
-    return [_summary(d) for d in service.current.deepdives if status is None or d["status"] == status]
+    p = service.current
+    return [_summary(d, p) for d in p.deepdives if status is None or d["status"] == status]
 
 
 @router.post("/deepdives", response_model=DeepdiveDetail, status_code=201)
@@ -140,7 +141,7 @@ def create_deepdive(
     except ValueError as e:
         raise _domain_error(e)
     service.save(p)
-    return _detail(dd, agent)
+    return _detail(dd, agent, p)
 
 
 @router.post("/deepdives/suggest", response_model=DeepdiveDetail, status_code=201)
@@ -158,7 +159,7 @@ def suggest_deepdive(
     except ValueError as e:
         raise _domain_error(e)
     service.save(p)
-    return _detail(dd, agent)
+    return _detail(dd, agent, p)
 
 
 @router.get("/deepdive/{deepdive_id}", response_model=DeepdiveDetail)
@@ -168,7 +169,7 @@ def get_deepdive(
     agent: Agent = Depends(require_agent),
 ):
     """The whole graph: origin, goal, plan, intents and facts, plus `next`."""
-    return _detail(_get(service.current, deepdive_id), agent)
+    return _detail(_get(service.current, deepdive_id), agent, service.current)
 
 
 def _transition(service: ProjectService, agent: Agent, deepdive_id: str, fn) -> dict:
@@ -179,7 +180,7 @@ def _transition(service: ProjectService, agent: Agent, deepdive_id: str, fn) -> 
     except ValueError as e:
         raise _domain_error(e)
     service.save(p)
-    return _detail(p.get_deepdive(deepdive_id), agent)
+    return _detail(p.get_deepdive(deepdive_id), agent, p)
 
 
 @router.post("/deepdive/{deepdive_id}/accept", response_model=DeepdiveDetail)
@@ -291,7 +292,7 @@ def record_fact(deepdive_id: str, intent_id: str, body: RecordFactRequest,
     except ValueError as e:
         raise _domain_error(e)
     service.save(p)
-    return _detail(p.get_deepdive(deepdive_id), agent)
+    return _detail(p.get_deepdive(deepdive_id), agent, p)
 
 
 @router.post(

@@ -13,6 +13,7 @@
     },
     {
       "id": "mem_buffer_overflow",
+      "high_risk": true,
       "title": "Stack/heap buffer overflow",
       "category": "memory_safety",
       "category_name": "Memory Safety",
@@ -22,6 +23,7 @@
     },
     {
       "id": "mem_integer_overflow",
+      "high_risk": true,
       "title": "Integer overflow in size/offset math",
       "category": "memory_safety",
       "category_name": "Memory Safety",
@@ -31,6 +33,7 @@
     },
     {
       "id": "api_unsafe_crt",
+      "high_risk": true,
       "title": "Unsafe C runtime / string APIs",
       "category": "unsafe_api",
       "category_name": "Unsafe API Usage",
@@ -40,6 +43,7 @@
     },
     {
       "id": "api_dll_hijack",
+      "high_risk": true,
       "title": "DLL search-order hijacking",
       "category": "unsafe_api",
       "category_name": "Unsafe API Usage",
@@ -49,6 +53,7 @@
     },
     {
       "id": "lolbas_file_read",
+      "high_risk": true,
       "title": "Arbitrary file-read primitive",
       "category": "lolbas",
       "category_name": "LOLBAS Abuse Potential",
@@ -94,6 +99,7 @@
     },
     {
       "id": "sw_input_validation",
+      "high_risk": true,
       "title": "Argument validation & bounds",
       "category": "per_switch",
       "category_name": "Per-Switch Testing",
@@ -103,6 +109,7 @@
     },
     {
       "id": "sw_offset_parsing",
+      "high_risk": true,
       "title": "Offset/length parsing safety",
       "category": "per_switch",
       "category_name": "Per-Switch Testing",

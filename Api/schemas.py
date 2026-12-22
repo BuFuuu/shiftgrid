@@ -257,6 +257,9 @@ class ProjectInfoResponse(BaseModel):
     updated_at: int
     notes_required: bool = True
     observations_required: bool = False
+    full_deepdives: bool = Field(True, description="False: at most 5 intents per deepdive.")
+    multi_agent: bool = Field(True, description="False: one agent does the whole test.")
+    full_coverage: bool = Field(True, description="False: fast checklist and workflow, high-risk issues only.")
 
 
 class WorkflowStateResponse(BaseModel):

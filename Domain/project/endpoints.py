@@ -63,6 +63,7 @@ class EndpointsMixin:
             "runs": 2 if self.try_harder_endpoints else 1,
             "runs_completed": 0,
         }
+        self._trim_endpoint_checks(ep)
         self.endpoints.append(ep)
         self._ensure_endpoint_results(ep["id"])
         return ep
@@ -92,6 +93,8 @@ class EndpointsMixin:
             raise ValueError(f"bad endpoint status {status}")
         prev = endpoint.get("status")
         endpoint["status"] = status
+        if status == "todo" and self.full_coverage:
+            self._restore_endpoint_checks(endpoint)
         # Stamp when an endpoint becomes tested so the workflow panel can
         # surface the most recently finished three.
         if status == "tested" and prev != "tested":
@@ -146,7 +149,7 @@ class EndpointsMixin:
             raise ValueError(f"unknown endpoint {endpoint_id}")
         if endpoint.get("status") != "focused":
             raise ValueError(f"endpoint {endpoint_id} is not focused")
-        endpoint["status"] = "todo"
+        self._set_endpoint_status(endpoint, "todo")
         endpoint.pop("focused_by", None)
         return endpoint
 

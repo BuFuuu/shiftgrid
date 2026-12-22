@@ -331,7 +331,7 @@ def advance_workflow(
     return AdvancePhaseResponse(
         current_phase=p.current_phase,
         advanced=p.current_phase != before,
-        update_notes=_optional_notes_hint(),
+        update_notes=_optional_notes_hint(p),
         looped=bool(p.run_notice),
         run_notice=p.run_notice,
     )

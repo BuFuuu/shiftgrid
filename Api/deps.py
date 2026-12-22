@@ -69,4 +69,39 @@ def require_agent(
     role = parse_role(x_agent_role)
     route = request.scope.get("route")
     check_call(role, request.method, getattr(route, "path", None))
-    return Agent(id=x_agent_id.strip(), alias=x_agent_alias.strip(), role=role)
+    agent = Agent(id=x_agent_id.strip(), alias=x_agent_alias.strip(), role=role)
+    service = get_service(request)
+    if service.is_loaded and not service.current.multi_agent:
+        _check_one_agent(service.current, agent, request.method)
+    return agent
+
+
+def _check_one_agent(project, agent: Agent, method: str) -> None:
+    """The operator set this project to one agent: no planner/worker split, and
+    only the agent that is already working may write. Everyone may read."""
+    if agent.role:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "one_agent_project",
+                "message": (
+                    "This project runs with one agent, so there is no planner/worker split. "
+                    "Leave the X-Agent-Role header out, start no sub-agents, and plan and test yourself."
+                ),
+            },
+        )
+    if method == "GET":
+        return
+    working = project.claim_solo_seat(agent.tag())
+    if working:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "one_agent_project",
+                "message": (
+                    f"This project runs with one agent and {working['alias']} (id {working['id']}) is working on it. "
+                    "You can read, but not write. If you are its sub-agent, report back to it instead. The place is "
+                    "free again 15 minutes after its last change; the operator can allow several agents on the Scope page."
+                ),
+            },
+        )

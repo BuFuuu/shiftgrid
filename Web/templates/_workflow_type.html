@@ -9,7 +9,7 @@
 {%- endmacro %}
 
 {% macro workflow_type_badge(workflow_id, label, color=None) -%}
-  <span class="workflow-type-badge workflow-type-{{ workflow_id }}"{% if color %} style="color: {{ color }}; border-color: {{ color }};"{% endif %}>
+  <span class="workflow-type-badge workflow-type-{{ workflow_id }}"{% if color %} style="--wf: {{ color }}; color: {{ color }}; border-color: {{ color }};"{% endif %}>
     <span class="workflow-type-icon">{{ workflow_type_icon(workflow_id) }}</span>
     <span>{{ label }}</span>
   </span>

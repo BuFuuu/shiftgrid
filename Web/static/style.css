@@ -32,18 +32,21 @@
   --scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --scrollbar-track: transparent;
   --app-bg-tint: 38%;
-  /* Soft slate, not near-black: page < wells (--bg-2) < panels < controls, each
-     one small step lighter. Wells stay close to the panel so rows inside a
-     card do not read as black holes. */
-  --bg: #181b22;
-  --bg-2: #1a1e26;
-  --panel: #20252f;
-  --panel-2: #272d39;
-  --border: #323947;
-  --border-2: #3d4659;
-  --text: #e6e8ee;
-  --muted: #9ba3b6;
-  --chip: #2e3646;
+  /* Mid slate, not near-black: page < wells (--bg-2) < panels < controls, each
+     one step lighter. Readability floor for this theme: text 4.5:1 on the
+     surface it sits on (secondary text, labels and tinted badges included),
+     icons and control outlines 3:1. Lighter surfaces need lighter text, so
+     change both together. */
+  --bg: #262b36;
+  --bg-2: #2a303c;
+  --panel: #303744;
+  --panel-2: #38404f;
+  --border: #4a5467;
+  --border-2: #606c83;
+  --text: #f1f3f7;
+  --muted: #c3cad8;
+  --chip: #424c5e;
+  --control-border: #8b96ab;  /* outline of inputs and buttons */
   --shadow: 0 1px 0 rgba(255,255,255,0.02), 0 8px 24px rgba(0,0,0,0.20);
 
   /* Pixel-terminal face for small numeric/structural accents (severity counts,
@@ -52,21 +55,21 @@
   --vt-accent-font: 'VT323', 'Glass TTY VT220', ui-monospace, SFMono-Regular, monospace;
 
   /* --- Master spectrum: one harmonised wheel feeds everything below --- */
-  --sp-blue:    #1C9CEC;  /* brand · info · web-app */
+  --sp-blue:    #6AC3FB;  /* brand · info · web-app */
   --sp-cyan:    #22D3EE;  /* scope */
   --sp-teal:    #2DD4BF;  /* workflow · web-service */
   --sp-green:   #4ADE80;  /* checklist · low */
   --sp-amber:   #FACC15;  /* findings · medium */
-  --sp-orange:  #FB923C;  /* notes · network-infra */
-  --sp-red:     #F87171;  /* high */
-  --sp-magenta: #E05CF3;  /* critical */
-  --sp-purple:  #A78BFA;  /* projects */
-  --sp-indigo:  #818CF8;  /* endpoints */
+  --sp-orange:  #FDA45C;  /* notes · network-infra */
+  --sp-red:     #FF9292;  /* high */
+  --sp-magenta: #F38BFF;  /* critical */
+  --sp-purple:  #C0ABFC;  /* projects */
+  --sp-indigo:  #A9B1FC;  /* endpoints */
 
   /* --- Brand blue: one hue + a tonal ramp (NOT a second blue) --- */
   --accent:        var(--sp-blue);  /* base: links, icons, active, focus */
-  --accent-strong: #4DB4F2;         /* hover (lighter tone of the same hue) */
-  --accent-2:      #1683CC;         /* pressed / primary-button depth */
+  --accent-strong: #85CDFA;         /* hover (lighter tone of the same hue) */
+  --accent-2:      #1674B5;         /* pressed / primary-button depth */
 
   /* --- Semantic severity (the only ordered scale) --- */
   --info: var(--accent);     /* info */
@@ -99,10 +102,11 @@
   --text: #1a1f2a;
   --muted: #6b7388;
   --chip: #eef1f7;
+  --control-border: var(--border);
   --shadow: 0 1px 0 rgba(0,0,0,0.02), 0 10px 30px rgba(30,40,70,0.08);
 
-  /* Same hues as dark, deepened for contrast on white. Brand blue is held
-     constant in both themes so the identity colour never shifts. */
+  /* Same hues as dark, deepened for contrast on white. This is the exact
+     brand blue; the dark theme uses a lighter tone of it so it stays readable. */
   --sp-blue:    #1C9CEC;
   --sp-cyan:    #0891B2;
   --sp-teal:    #0D9488;
@@ -1553,7 +1557,7 @@ main.content:has(.floating-advance) { padding-bottom: 110px; }
 .form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 input[type=text], textarea, select {
   background: var(--panel-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   color: var(--text);
   padding: 8px 10px;
   border-radius: 8px;
@@ -1660,7 +1664,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* ---------- Buttons ---------- */
 .btn {
   background: var(--panel-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   color: var(--text);
   padding: 6px 12px;
   border-radius: 8px;
@@ -1677,7 +1681,7 @@ textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .btn.danger:hover { border-color: var(--muted); color: var(--text); }
 .btn.small { padding: 4px 9px; font-size: 12px; }
 .btn:disabled { opacity: 0.55; cursor: default; }
-.btn:disabled:hover { border-color: var(--border); }
+.btn:disabled:hover { border-color: var(--control-border); }
 
 /* ---------- Tables ---------- */
 table.list { width: 100%; border-collapse: collapse; margin-top: 10px; }
@@ -4307,7 +4311,7 @@ details.endpoint-card.deepdive-card {
 /* Number fields look like the app's text fields (the global rule only covers text). */
 .deepdives-content input[type=number] {
   background: var(--panel-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   color: var(--text);
   padding: 8px 10px;
   border-radius: 8px;
@@ -4619,3 +4623,40 @@ a.pill.evidence-artifact { font-style: italic; }
 .dd-node-head .dd-ev-btn:first-of-type { margin-left: auto; }
 .dd-node-head .dd-log-btn ~ .dd-ev-btn:first-of-type { margin-left: 4px; }
 .dd-node-head .dd-ev-btn.evidence-artifact { border-style: dashed; }
+
+/* ---------- Dark theme: legibility ----------
+   Faded states (done, locked, not applicable, ...) stay quieter than live ones,
+   but never drop below the contrast floor described at the dark colour tokens. */
+:root[data-theme="dark"] ::placeholder { color: var(--muted); opacity: 1; }
+:root[data-theme="dark"] .brand-logo path:not([fill]) { fill: var(--text); }
+:root[data-theme="dark"] .brand-logo :is(rect, polygon, path)[fill="#575756"] { fill: #9aa2b1; }
+:root[data-theme="dark"] .btn.primary:hover { background: #105F96; border-color: var(--accent); }
+:root[data-theme="dark"] :is(.fsm-confirm-btn, .delete-project-modal .btn.danger:not(:disabled)) { color: #14181f; }
+:root[data-theme="dark"] .workflow-type-badge[style] {
+  color: color-mix(in srgb, var(--wf) 45%, white) !important;
+  border-color: color-mix(in srgb, var(--wf) 70%, white) !important;
+}
+:root[data-theme="dark"] .finding-card .finding-sev { background: color-mix(in srgb, currentColor 11%, transparent); }
+:root[data-theme="dark"] .sap-badge:not(.sap-both) { background: color-mix(in srgb, currentColor 10%, transparent); }
+:root[data-theme="dark"] :is(
+  .status-not_applicable, .status-out_of_scope, .pill.endpoint-status-pill-out_of_scope,
+  .stage-card.done, .stage-card.future, .phase-step.future,
+  .stage-steps li.step-row.locked, .step-finish-btn, .step-log-btn,
+  .fsm-branch, .step-lock-ico, .phase-scroll, .agent-tag-role, .cl-src-no,
+  .deepdive-card.dd-status-dismissed
+) { opacity: 1; }
+:root[data-theme="dark"] :is(
+  .fsm-node.ghost, .step-fsm .fsm-node:disabled:not(.is-current),
+  .fsm-ending .fsm-end:disabled:not(.is-current), .btn:disabled,
+  .check-finish-btn[disabled], table.list tr.status-row-not_applicable td
+) { opacity: 0.9; }
+:root[data-theme="dark"] .step-finish-btn { color: var(--muted); border-color: var(--border-2); }
+:root[data-theme="dark"] .endpoint-card.endpoint-status-out_of_scope:not([open]) { opacity: 0.75; }
+:root[data-theme="dark"] :is(.dd-node-intent.is-dropped, .dd-node-fact.is-replaced, .ep-dd-fact.is-replaced) { opacity: 0.9; }
+:root[data-theme="dark"] .stage-steps li.step-row.disabled-step { opacity: 0.6; }
+:root[data-theme="dark"] .workflow-type-web_application { background: color-mix(in srgb, currentColor 8%, transparent); }
+/* Phase hues are fixed values shared with light mode: lift them here. */
+:root[data-theme="dark"] :is(.dp-num, .dp-step-no) { color: color-mix(in srgb, var(--c) 55%, white); }
+:root[data-theme="dark"] :is(.stage-marker .stage-num, .stage-marker .stage-icon, .phase-marker > *) { color: color-mix(in srgb, currentColor 55%, white); opacity: 1; }
+:root[data-theme="dark"] .effort-option[aria-disabled="true"] { opacity: 0.85; }
+:root[data-theme="dark"] .pill.dd-status-pill-active { background: color-mix(in srgb, var(--accent) 10%, transparent); }

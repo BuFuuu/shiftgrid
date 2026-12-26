@@ -40,7 +40,7 @@ def _inline(text: str) -> str:
     s = html.escape(s, quote=False)
     s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", s)
-    s = re.sub(r"(https?://[^\s<)]+)", r'<a href="\1" target="_blank" rel="noreferrer">\1</a>', s)
+    s = re.sub(r"(https?://[^\s<)]*[^\s<).,:!?])", r'<a href="\1" target="_blank" rel="noreferrer">\1</a>', s)
     return re.sub(r"\x00(\d+)\x00", lambda m: f"<code>{html.escape(codes[int(m.group(1))])}</code>", s)
 
 

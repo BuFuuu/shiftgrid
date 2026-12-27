@@ -4679,6 +4679,11 @@ a.pill.evidence-artifact { font-style: italic; }
 .oracle-registry-panel .panel-head,
 .oracle-log-head { margin-bottom: 14px; }
 .oracle-log-head h2 { margin: 0; }
+.oracle-head-title { display: inline-flex; align-items: center; gap: 7px; }
+.oracle-head-title h2 { margin: 0; }
+.panel-help { display: inline-flex; align-items: center; color: var(--muted); cursor: help; }
+.panel-help svg { display: block; }
+.panel-help:hover, .panel-help:focus-visible { color: var(--ic-oracles); outline: none; }
 
 /* Status filter tiles (3 instead of the endpoint page's 5). */
 .oracle-log-toolbar .endpoint-filter-stats { grid-template-columns: repeat(3, 1fr); }

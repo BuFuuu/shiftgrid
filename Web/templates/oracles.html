@@ -22,6 +22,12 @@
 <svg viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" opacity="{{ op }}"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path d="M12 2.2v1.6M12 20.2v1.6M20.6 7l-1.4.8M4.8 16.2l-1.4.8M20.6 17l-1.4-.8M4.8 7.8L3.4 7" opacity="0.6"/></svg>
 {%- endmacro %}
 
+{# A small info dot beside a section heading. Its help text appears on hover
+   (rich tooltips, see live.js). #}
+{% macro panel_help(text) -%}
+<span class="panel-help" data-tooltip="{{ text }}" tabindex="0" role="img" aria-label="About this section"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" opacity="0.14"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.8" r="1.2" fill="currentColor"/></svg></span>
+{%- endmacro %}
+
 <div class="floating-advance">
   <button type="button" class="btn primary" id="register-oracle-btn">+ Register oracle</button>
 </div>
@@ -74,12 +80,11 @@
 
 {# ================= Oracle registry ================= #}
 <section class="panel oracle-registry-panel">
-  <div class="panel-head"><h2>Registered oracles</h2></div>
+  <div class="panel-head"><span class="oracle-head-title"><h2>Registered oracles</h2>{{ panel_help("shiftGRID is just the platform — it works fine with zero oracles. An oracle registers itself over the API (POST /api/v1/oracles), or you can add one here. Agents that try to consult with none registered get a clear error.") }}</span></div>
   {% if not oracles %}
     <div class="findings-empty oracle-empty">
       {{ oracle_eye(52, 0.5) }}
       <h2>No oracle registered</h2>
-      <p class="muted">shiftGRID is just the platform — it works fine with zero oracles. An oracle registers itself over the API (<code>POST /api/v1/oracles</code>), or you can add one here. Agents that try to consult with none registered get a clear error.</p>
     </div>
   {% else %}
   <div class="oracle-grid">
@@ -117,7 +122,7 @@
 {# ================= Consultation chronology ================= #}
 <section class="panel oracle-log-panel">
   <div class="checklist-toolbar oracle-log-toolbar" id="consultations">
-    <div class="oracle-log-head"><h2>Consultations</h2></div>
+    <div class="oracle-log-head"><span class="oracle-head-title"><h2>Consultations</h2>{{ panel_help("When an agent (or you) consults an oracle, the prompt and its answer are logged here. Hover a prompt to see the answer's summary.") }}</span></div>
     <div class="check-filter-stats endpoint-filter-stats" aria-label="Filter by status">
       {% for s in ['pending', 'answered', 'rejected'] %}
         <div class="check-filter-stat f-{{ s }}" data-status="{{ s }}" role="button" tabindex="0" aria-pressed="false" title="Show only {{ s }} consultations">
@@ -136,7 +141,6 @@
     <div class="findings-empty oracle-empty">
       {{ oracle_eye(48, 0.45) }}
       <h2>No consultations yet</h2>
-      <p class="muted">When an agent (or you) consults an oracle, the prompt and its answer are logged here. Hover a prompt to see the answer's summary.</p>
     </div>
   {% else %}
   <div class="consultation-list">

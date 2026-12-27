@@ -6,6 +6,8 @@ from fastapi import Depends, Header, HTTPException, Request
 
 from Application import ProjectService
 
+import presence
+
 from .roles import check_call, parse_role
 
 
@@ -79,6 +81,16 @@ def require_agent(
     if service.is_loaded and service.current.agent_mode_set and not path.startswith("/api/v1/projects"):
         _check_agent_mode(service.current, agent, request.method)
     check_call(role, request.method, path)
+    # Record live presence: who is active, where, from any authenticated call.
+    # In-memory only (no disk write per request); drives the nav activity icons.
+    presence.record(
+        project_id=service.current.id if service.is_loaded else None,
+        agent_id=agent.id,
+        alias=agent.alias,
+        model=agent.model,
+        method=request.method,
+        path=path,
+    )
     return agent
 
 

@@ -5,6 +5,8 @@ from flask import Blueprint, render_template, request, redirect, url_for, curren
 from Domain import ProjectNotFoundError
 from Infrastructure import WORKFLOW_ALIASES
 
+import presence
+
 web_bp = Blueprint("web", __name__)
 
 # Identity stamped on items the human operator focuses/finishes from the Web UI,
@@ -101,6 +103,17 @@ def heartbeat():
     return jsonify({"loaded": True, "updated_at": s.current.data.get("updated_at", 0)})
 
 
+@web_bp.get("/project/presence")
+def project_presence():
+    """Live agent/oracle presence for the nav activity icons. Polled by live.js
+    so new activity and the glow/fade appear without a full page reload. Reads
+    in-memory presence only — no disk, cheap to hit often. {section: [worker]}."""
+    s = service()
+    if not s.is_loaded:
+        return jsonify({"loaded": False, "sections": {}})
+    return jsonify({"loaded": True, "sections": presence.by_section(s.current.id)})
+
+
 @web_bp.get("/")
 def landing():
     s = service()
@@ -183,7 +196,7 @@ def _common_ctx():
         "workflow_terminal": project.is_workflow_terminal(wf),
         "workflow_progress": project.workflow_progress(wf),
         "overall_progress": project.overall_progress(wf),
-        "live_activity": project.live_activity(),
+        "live_activity": presence.by_section(project.id),
     }
 
 
@@ -199,7 +212,7 @@ _OPERATOR_DOC_GROUPS = {
 
 # Operator endpoints that are app/landing plumbing, not project actions.
 _OPERATOR_DOC_SKIP = {
-    "web.heartbeat", "web.landing", "web.create", "web.open_project",
+    "web.heartbeat", "web.project_presence", "web.landing", "web.create", "web.open_project",
     "web.project_root", "web.operator_docs",
 }
 

@@ -29,6 +29,7 @@
 {%- endmacro %}
 
 <div class="floating-advance">
+  <button type="button" class="btn" id="consult-oracle-btn">Consult</button>
   <button type="button" class="btn primary" id="register-oracle-btn">+ Register oracle</button>
 </div>
 
@@ -62,53 +63,45 @@
   </div>
 </div>
 
-{# ---- Consult (operator asks a chosen oracle) ---- #}
+{# ---- Consult: pick an oracle (and deregister here), then ask it ---- #}
 <div class="endpoint-modal-backdrop" id="consult-modal" hidden>
   <div class="endpoint-modal" role="dialog" aria-modal="true" aria-labelledby="consult-title">
     <div class="endpoint-modal-head">
-      <h2 id="consult-title">Consult oracle</h2>
+      <h2 id="consult-title">Consult an oracle</h2>
       <button type="button" class="endpoint-modal-close" id="consult-close" aria-label="Close">&times;</button>
     </div>
-    <form method="post" class="form endpoint-modal-form" id="consult-form">
-      <p class="dd-modal-sub muted small">One standalone prompt — the oracle carries no earlier context, so put everything it needs here.</p>
+    {% if not oracles %}
+      <p class="dd-modal-sub muted">No oracle registered yet. Add one with <b>Register oracle</b>, or an agent registers itself over the API (<code>POST /api/v1/oracles</code>).</p>
+    {% else %}
+    <div class="oracle-picker" id="oracle-picker">
+      <p class="dd-modal-sub muted small">Pick an oracle to consult. Deregister one with the ×; past consultations stay in the log.</p>
+      {% for o in oracles %}
+      {% set models = oracle_models.get(o.id) or [o.model] %}
+      <div class="oracle-pick">
+        <button type="button" class="oracle-pick-main" data-pick data-oracle-id="{{ o.id }}" data-oracle-name="{{ o.nickname }} ({{ o.model }})">
+          <span class="oracle-chip-eye">{{ oracle_eye(18, 1) }}</span>
+          <span class="oracle-pick-ident">
+            <span class="oracle-pick-top"><span class="oracle-chip-name">{{ o.nickname }}</span><span class="oracle-chip-models">{% for m in models %}<code>{{ m }}</code>{% if not loop.last %}<span class="oracle-chip-join" aria-hidden="true">+</span>{% endif %}{% endfor %}</span></span>
+            {% if o.capabilities %}<span class="oracle-pick-caps muted small">{{ o.capabilities }}</span>{% endif %}
+            <span class="oracle-pick-props muted small">ctx {{ '{:,}'.format(o.context_window) if o.context_window else '?' }} · speed {{ o.token_speed }} · safeguards {{ o.safeguard_level }} · cost {{ o.cost_per_token if o.cost_per_token else 'free' }}</span>
+          </span>
+          <span class="oracle-sg-dot oracle-sg-{{ o.safeguard_level }}" title="safeguards: {{ o.safeguard_level }}" aria-label="safeguards {{ o.safeguard_level }}"></span>
+        </button>
+        <form method="post" action="{{ url_for('web.delete_oracle', oracle_id=o.id) }}" class="oracle-pick-del">
+          <button class="oracle-chip-x" type="submit" aria-label="Deregister {{ o.nickname }}" onclick="return confirm('Deregister this oracle? Past consultations stay in the log.');">&times;</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    <form method="post" class="form endpoint-modal-form" id="consult-form" style="display:none">
+      <p class="dd-modal-sub muted small">Consulting <b id="consult-chosen"></b>. One standalone prompt — the oracle carries no earlier context, so put everything it needs here.</p>
       <label><span>Prompt title <span class="muted small">(3–10 words)</span></span><input type="text" name="prompt_title" required placeholder="e.g. Meaning of a 500 on /export"></label>
       <label><span>Prompt</span><textarea name="prompt" rows="5" required placeholder="The single question to ask."></textarea></label>
-      <div class="actions"><button class="btn primary" type="submit">Send prompt</button></div>
+      <div class="actions"><button type="button" class="btn" id="consult-back">← Pick another</button><button class="btn primary" type="submit">Send prompt</button></div>
     </form>
+    {% endif %}
   </div>
 </div>
-
-{# ================= Oracles (compact strip) ================= #}
-<section class="oracle-strip">
-  <div class="oracle-strip-head">
-    <span class="oracle-strip-title">Oracles{% if oracles %} <span class="muted small">{{ oracles | length }}</span>{% endif %}</span>
-    {{ panel_help("shiftGRID is just the platform — it works fine with zero oracles. An oracle registers itself over the API (POST /api/v1/oracles), or you add one with the Register oracle button. Agents that try to consult with none registered get a clear error.") }}
-  </div>
-  {% if not oracles %}
-    <p class="oracle-strip-empty muted small">No oracle registered yet. Add one with <b>Register oracle</b>, or an agent registers itself over the API.</p>
-  {% else %}
-  <div class="oracle-chips">
-    {% for o in oracles %}
-    {% set models = oracle_models.get(o.id) or [o.model] %}
-    <div class="oracle-chip" id="oracle-{{ o.id }}" data-tooltip="# {{ o.nickname }} · {{ o.model }}
-{{ o.capabilities or 'No capability summary given.' }}
-ctx {{ '{:,}'.format(o.context_window) if o.context_window else '?' }} · speed {{ o.token_speed }} · safeguards {{ o.safeguard_level }} · cost {{ o.cost_per_token if o.cost_per_token else 'free' }}{% if models | length > 1 %}
-answered with: {{ models | join(', ') }}{% endif %}">
-      <span class="oracle-chip-eye">{{ oracle_eye(15, 1) }}</span>
-      <span class="oracle-chip-ident">
-        <span class="oracle-chip-name">{{ o.nickname }}</span>
-        <span class="oracle-chip-models">{% for m in models %}<code>{{ m }}</code>{% if not loop.last %}<span class="oracle-chip-join" aria-hidden="true">+</span>{% endif %}{% endfor %}</span>
-      </span>
-      <span class="oracle-sg-dot oracle-sg-{{ o.safeguard_level }}" title="safeguards: {{ o.safeguard_level }}" aria-label="safeguards {{ o.safeguard_level }}"></span>
-      <button type="button" class="oracle-chip-consult oracle-consult-btn" data-oracle-id="{{ o.id }}" data-oracle-name="{{ o.nickname }} ({{ o.model }})">Consult</button>
-      <form method="post" action="{{ url_for('web.delete_oracle', oracle_id=o.id) }}" class="oracle-chip-del">
-        <button class="oracle-chip-x" type="submit" aria-label="Deregister {{ o.nickname }}" onclick="return confirm('Deregister this oracle? Past consultations stay in the log.');">&times;</button>
-      </form>
-    </div>
-    {% endfor %}
-  </div>
-  {% endif %}
-</section>
 
 {# ================= Consultation chronology ================= #}
 <section class="panel oracle-log-panel">
@@ -212,19 +205,34 @@ answered with: {{ models | join(', ') }}{% endif %}">
       return { open: open, close: close, modal: modal };
     }
     bindModal('#register-oracle-btn', 'register-oracle-modal', 'register-oracle-close');
-    var consult = bindModal('#__never__', 'consult-modal', 'consult-close');
+    bindModal('#consult-oracle-btn', 'consult-modal', 'consult-close');
+    var picker = document.getElementById('oracle-picker');
     var form = document.getElementById('consult-form');
-    var title = document.getElementById('consult-title');
+    var chosen = document.getElementById('consult-chosen');
+    var backBtn = document.getElementById('consult-back');
     var base = {{ url_for('web.consult_oracle', oracle_id='__O__') | tojson }};
-    document.querySelectorAll('.oracle-consult-btn').forEach(function (btn) {
+    // Toggle with inline display, not the hidden attribute: both elements carry
+    // a class that sets `display`, which would override [hidden].
+    function showPicker() { if (picker) picker.style.display = ''; if (form) form.style.display = 'none'; }
+    function showForm(id, name) {
+      if (!form) return;
+      form.setAttribute('action', base.replace('__O__', id));
+      if (chosen) chosen.textContent = name;
+      form.reset();
+      if (picker) picker.style.display = 'none';
+      form.style.display = '';
+      var first = form.querySelector('input[name="prompt_title"]');
+      if (first) first.focus();
+    }
+    document.querySelectorAll('.oracle-pick-main[data-pick]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        if (!consult || !form) return;
-        form.setAttribute('action', base.replace('__O__', btn.getAttribute('data-oracle-id')));
-        if (title) title.textContent = 'Consult ' + btn.getAttribute('data-oracle-name');
-        form.reset();
-        consult.open();
+        showForm(btn.getAttribute('data-oracle-id'), btn.getAttribute('data-oracle-name'));
       });
     });
+    if (backBtn) backBtn.addEventListener('click', showPicker);
+    // Each time Consult (re)opens the modal, start on the picker, not a stale form.
+    var consultBtn = document.getElementById('consult-oracle-btn');
+    if (consultBtn) consultBtn.addEventListener('click', showPicker);
   })();
 
   // Status filter tiles: multi-select, mirrors the deepdives page. Toggling

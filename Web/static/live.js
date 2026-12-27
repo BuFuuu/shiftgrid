@@ -241,13 +241,15 @@
     // A small AI-agent glyph, drawn into each hover card. Trusted constant
     // (no user data), so innerHTML is safe here.
     var AGENT_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="3.1" r="1.05" fill="currentColor" stroke="none"/><path d="M12 4.15v2.35"/><rect x="5.5" y="6.5" width="13" height="11" rx="3.4"/><circle cx="9.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/></svg>';
-    // Build one card per agent from a [{alias, model, what}] list. Every value
-    // is set with textContent, so nothing from the data can become markup.
+    // Build one card per agent from a [{alias, model, method, path, ts_ms}]
+    // list. Every value is set with textContent, so nothing from the data can
+    // become markup. The card shows the agent, its model, its last request as
+    // method + route template (no ids, bodies or tokens), and how long ago.
     function buildCards(list) {
       var frag = document.createDocumentFragment();
       var title = document.createElement('div');
       title.className = 'nav-pop-title';
-      title.textContent = 'Working here now';
+      title.textContent = 'Active now';
       frag.appendChild(title);
       list.forEach(function (w) {
         var card = document.createElement('div');
@@ -260,17 +262,27 @@
         alias.className = 'nav-pop-alias';
         alias.textContent = w && w.alias ? String(w.alias) : 'agent';
         body.appendChild(alias);
-        var meta = document.createElement('div');
-        meta.className = 'nav-pop-meta';
         if (w && w.model) {
+          var meta = document.createElement('div');
+          meta.className = 'nav-pop-meta';
           var code = document.createElement('code');
           code.textContent = String(w.model);
           meta.appendChild(code);
-          if (w.what) meta.appendChild(document.createTextNode(' · ' + String(w.what)));
-        } else {
-          meta.textContent = w && w.what ? String(w.what) : '';
+          body.appendChild(meta);
         }
-        if (meta.childNodes.length) body.appendChild(meta);
+        var route = document.createElement('div');
+        route.className = 'nav-pop-route';
+        var what = (w && (w.method || w.path)) ? ((w.method ? w.method + ' ' : '') + (w.path || '')) : '';
+        if (what) {
+          var rc = document.createElement('code');
+          rc.textContent = what;
+          route.appendChild(rc);
+        }
+        var agoEl = document.createElement('span');
+        agoEl.className = 'nav-pop-ago';
+        agoEl.textContent = navLiveAgo(w && w.ts_ms);
+        route.appendChild(agoEl);
+        body.appendChild(route);
         card.appendChild(body);
         frag.appendChild(card);
       });
@@ -377,4 +389,109 @@
     if (e.target && e.target.closest && e.target.closest('.runs-control')) return;
     closeRunsEditors(null);
   });
+
+  // ---- live presence (nav activity icons) ----
+  // The nav marks are rendered by the server on load and kept current here
+  // WITHOUT a reload: a light poll of /project/presence brings new activity,
+  // and a faster timer animates each icon's glow/fade from its data-ts (the
+  // agent's last request, epoch ms). Server-side presence is in-memory, so a
+  // busy agent costs no disk write.
+  var BOT_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="3.1" r="1.05" fill="currentColor" stroke="none"/><path d="M12 4.15v2.35"/><rect x="5.5" y="6.5" width="13" height="11" rx="3.4"/><circle cx="9.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/></svg>';
+  var PRESENCE_TARGETS = [
+    { section: 'workflow',  sel: '.sidebar nav a[href$="/workflow"]',  link: true },
+    { section: 'checklist', sel: '.sidebar nav a[href$="/checklist"]', link: true },
+    { section: 'endpoints', sel: '.sidebar nav a[href$="/endpoints"]', link: true },
+    { section: 'deepdives', sel: '.sidebar nav a[href$="/deepdives"]', link: true },
+    { section: 'oracles',   sel: '.sidebar nav a[href$="/oracles"]',   link: true },
+    { section: 'notes',     sel: '.sidebar nav a[href$="/notes"]',     link: true },
+    { section: 'findings',  sel: '.sidebar nav a[href$="/findings"]',  link: true },
+    { section: 'scope',     sel: '.sidebar-info-title',                link: false }
+  ];
+  var GLOW_MS = 5 * 60 * 1000, WINDOW_MS = 30 * 60 * 1000;
+
+  // Compact "how long ago". A function declaration, so it's hoisted and the
+  // hover-card builder above can call it.
+  function navLiveAgo(ms) {
+    ms = parseInt(ms || 0, 10);
+    if (!ms) return '';
+    var s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (s < 45) return 'just now';
+    var m = Math.round(s / 60);
+    if (m < 60) return m + 'm ago';
+    return Math.round(m / 60) + 'h ago';
+  }
+
+  // Glow (<5 min), steady fade (5–30 min) or hide (>30 min), from data-ts.
+  // Never fades below ~0.30 so a quiet-but-present agent can't look like a bug.
+  function decayOne(el) {
+    var ts = parseInt(el.getAttribute('data-ts') || '0', 10);
+    if (!ts) return;
+    var age = Date.now() - ts;
+    if (age > WINDOW_MS) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    if (age <= GLOW_MS) {
+      el.classList.add('is-fresh');
+      el.style.opacity = '';
+    } else {
+      el.classList.remove('is-fresh');
+      var t = (age - GLOW_MS) / (WINDOW_MS - GLOW_MS);
+      el.style.opacity = (0.85 - t * 0.55).toFixed(3);
+    }
+  }
+  function decayPresence() {
+    var marks = document.querySelectorAll('.nav-live[data-ts]');
+    for (var i = 0; i < marks.length; i++) decayOne(marks[i]);
+  }
+
+  function makeNavLive(workers) {
+    var span = document.createElement('span');
+    span.className = 'nav-live' + (workers.length > 1 ? ' is-multi' : '');
+    span.setAttribute('tabindex', '0');
+    span.setAttribute('role', 'img');
+    span.setAttribute('aria-label', workers.length + ' agent' + (workers.length > 1 ? 's' : '') + ' active here');
+    span.setAttribute('data-ts', String(workers[0].ts_ms || 0));
+    span.setAttribute('data-cards', JSON.stringify(workers));
+    if (workers.length > 1) {
+      var ghost = document.createElement('span');
+      ghost.className = 'nav-live-ghost';
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.innerHTML = BOT_SVG;
+      span.appendChild(ghost);
+    }
+    var main = document.createElement('span');
+    main.className = 'nav-live-main';
+    main.innerHTML = BOT_SVG;
+    span.appendChild(main);
+    return span;
+  }
+  function applyPresence(sections) {
+    PRESENCE_TARGETS.forEach(function (t) {
+      var container = document.querySelector(t.sel);
+      if (!container) return;
+      var workers = (sections && sections[t.section]) || [];
+      var existing = container.querySelector('.nav-live');
+      if (existing && existing.parentNode !== container) existing = null;
+      if (!workers.length) {
+        if (existing) existing.parentNode.removeChild(existing);
+        if (t.link) container.classList.remove('is-live');
+        return;
+      }
+      var live = makeNavLive(workers);
+      if (existing) container.replaceChild(live, existing);
+      else container.appendChild(live);
+      if (t.link) container.classList.add('is-live');
+    });
+    decayPresence();
+  }
+  function pollPresence() {
+    if (tooltipVisible) return; // don't swap an element out from under a hover
+    fetch('/project/presence', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.loaded) applyPresence(d.sections || {}); })
+      .catch(function () {});
+  }
+
+  decayPresence();
+  setInterval(decayPresence, 5000);
+  setInterval(pollPresence, 15000);
 })();

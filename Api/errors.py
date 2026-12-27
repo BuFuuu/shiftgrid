@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -90,6 +92,30 @@ def register_exception_handlers(app: FastAPI) -> None:
                 "detail": str(exc),
             },
         )
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(request: Request, exc: RequestValidationError):
+        # Registering as an oracle self-documents: an oracle cannot read /help,
+        # so a malformed register body is answered with what to send, not a bare
+        # 422. Every other route keeps FastAPI's default validation shape.
+        if request.method == "POST" and request.url.path == "/api/v1/oracles":
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "oracle_registration_invalid",
+                    "message": (
+                        "To register as an oracle, POST /api/v1/oracles with a JSON body: "
+                        "nickname (string, required), model (string, required), and "
+                        "optionally capabilities (string), context_window (int), "
+                        "token_speed (slow|medium|fast), safeguard_level "
+                        "(none|low|moderate|high), cost_per_token (number). Send the "
+                        "headers X-Agent-Id, X-Agent-Alias and X-Agent-Role: oracle "
+                        "(off localhost, also Authorization: Bearer <your oracle token>)."
+                    ),
+                    "fields": jsonable_encoder(exc.errors()),
+                },
+            )
+        return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.errors())})
 
     @app.exception_handler(ValueError)
     async def _value_error(request: Request, exc: ValueError):

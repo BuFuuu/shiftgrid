@@ -56,6 +56,20 @@ class OracleSummary(BaseModel):
     pending: int = 0
 
 
+class OracleRegistration(OracleSummary):
+    """What a freshly registered oracle gets back: its registration, plus the
+    calls it will use next. An oracle cannot read `/help`, so registration is
+    self-documenting -- `next` names every call it may make from here."""
+
+    registered: bool = True
+    note: str = ""
+    next: list[NextAction] = Field(
+        default_factory=list,
+        description="The calls available to you now that you are registered: read your "
+        "inbox, answer or reject a consultation, deregister yourself.",
+    )
+
+
 class OraclesListResponse(BaseModel):
     oracles: list[OracleSummary]
     message: str = Field("", description="Set when no oracle has registered yet.")

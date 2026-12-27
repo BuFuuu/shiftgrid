@@ -103,9 +103,14 @@ def is_local_host(host: str) -> bool:
 class AuthConfig:
     """The secrets plus the in-memory session and failed-sign-in state."""
 
-    def __init__(self, password: str, api_token: str):
+    def __init__(self, password: str, api_token: str, oracle_token: str):
         self.password = password
         self.api_token = api_token
+        # A separate token for oracles. Presenting it pins the caller's role to
+        # 'oracle', so it reaches only the oracle endpoints (Api.oracle_access)
+        # no matter what X-Agent-Role it sends. The normal agent token with an
+        # X-Agent-Role: oracle header is confined the same way.
+        self.oracle_token = oracle_token
         self._sessions: dict[str, float] = {}      # session id -> expiry
         self._failures: dict[str, list[float]] = {}  # client address -> times
 
@@ -117,9 +122,12 @@ class AuthConfig:
             return None
         password = _secret_from_env("SHIFTGRID_PASSWORD") or _random_secret(24)
         api_token = _secret_from_env("SHIFTGRID_API_TOKEN") or _random_secret(43)
-        if hmac.compare_digest(password.encode(), api_token.encode()):
-            raise SystemExit("SHIFTGRID_PASSWORD and SHIFTGRID_API_TOKEN must differ.")
-        return cls(password, api_token)
+        oracle_token = _secret_from_env("SHIFTGRID_ORACLE_TOKEN") or _random_secret(43)
+        if len({password, api_token, oracle_token}) != 3:
+            raise SystemExit(
+                "SHIFTGRID_PASSWORD, SHIFTGRID_API_TOKEN and SHIFTGRID_ORACLE_TOKEN must all differ."
+            )
+        return cls(password, api_token, oracle_token)
 
     # -- secrets -----------------------------------------------------------
     def password_ok(self, given: str) -> bool:
@@ -127,6 +135,9 @@ class AuthConfig:
 
     def token_ok(self, given: str) -> bool:
         return hmac.compare_digest(given.encode(), self.api_token.encode())
+
+    def oracle_token_ok(self, given: str) -> bool:
+        return hmac.compare_digest(given.encode(), self.oracle_token.encode())
 
     # -- sessions ----------------------------------------------------------
     def new_session(self) -> str:
@@ -192,6 +203,7 @@ class AuthConfig:
             f"{color}{head}{reset}",
             f"  Web UI password:  {bold}{self.password}{reset}",
             f"  Agent API token:  {bold}{self.api_token}{reset}",
+            f"  Oracle API token: {bold}{self.oracle_token}{reset}  (for oracles; scoped to the oracle endpoints)",
             "  Agents send it on every request:",
             f"    Authorization: Bearer {self.api_token}",
         ]
@@ -263,6 +275,17 @@ def _session_id(scope) -> str | None:
 def _client(scope) -> str:
     client = scope.get("client")
     return client[0] if client else "unknown"
+
+
+def _as_oracle(scope):
+    """A copy of the ASGI scope with `X-Agent-Role` pinned to `oracle`, so the
+    holder of the oracle token is scoped to the oracle endpoints whatever role
+    header it sent (or omitted). The identity headers it sent are left intact."""
+    headers = [(k, v) for (k, v) in scope.get("headers", []) if k.lower() != b"x-agent-role"]
+    headers.append((b"x-agent-role", b"oracle"))
+    new_scope = dict(scope)
+    new_scope["headers"] = headers
+    return new_scope
 
 
 async def _respond(send, status: int, body: bytes, content_type: str, extra=()) -> None:
@@ -503,12 +526,23 @@ class ApiAuth:
     async def __call__(self, scope, receive, send):
         if await _pass_lifespan_or_refuse(self.app, scope, receive, send):
             return
+        authz = _header(scope, b"authorization") or ""
+        scheme, _, raw = authz.partition(" ")
+        token = raw.strip()
+        bearer = scheme.lower() == "bearer" and bool(token)
+        # The oracle token authenticates an oracle and pins its role to 'oracle'
+        # in the scope, whatever X-Agent-Role it sent (or didn't). From there the
+        # deny-by-default oracle scoping (Api.oracle_access) confines it to the
+        # oracle endpoints -- it can reach no project data and not even /help. A
+        # forged or missing role header cannot widen that. Checked before the
+        # public calls so an oracle token on /help or /agent-id is refused too.
+        if bearer and self.auth.oracle_token_ok(token):
+            await self.app(_as_oracle(scope), receive, send)
+            return
         if (scope.get("method"), scope.get("path")) in PUBLIC_API_CALLS:
             await self.app(scope, receive, send)
             return
-        authz = _header(scope, b"authorization") or ""
-        scheme, _, token = authz.partition(" ")
-        if scheme.lower() == "bearer" and token.strip() and self.auth.token_ok(token.strip()):
+        if bearer and self.auth.token_ok(token):
             await self.app(scope, receive, send)
             return
         if self.auth.session_ok(_session_id(scope)):
@@ -520,7 +554,8 @@ class ApiAuth:
                 "This shiftGRID requires an API token, so every API request except "
                 "GET /api/v1/help and GET /api/v1/agent-id needs the header "
                 "'Authorization: Bearer <token>'. Ask the operator for the token: it is "
-                "shown in the console where shiftGRID was started."
+                "shown in the console where shiftGRID was started. An oracle uses the "
+                "separate oracle token shown there, not the agent token."
             ),
         }).encode()
         await _respond(send, 401, body, "application/json",

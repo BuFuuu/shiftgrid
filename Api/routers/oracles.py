@@ -24,6 +24,7 @@ from ..oracle_schemas import (
     Consultation,
     ConsultationsListResponse,
     ConsultRequest,
+    OracleRegistration,
     OracleSummary,
     OraclesListResponse,
     RegisterOracleRequest,
@@ -99,14 +100,39 @@ def list_oracles(service: ProjectService = Depends(require_loaded), agent: Agent
     return OraclesListResponse(oracles=oracles, message="" if oracles else _NO_ORACLE_MESSAGE)
 
 
-@router.post("/oracles", response_model=OracleSummary, status_code=201)
+def _registration_next(oracle_id: str) -> list[NextAction]:
+    """Every call a registered oracle may make from here, templated with its id.
+    An oracle cannot read /help, so this is how it learns its surface."""
+    return [
+        NextAction(
+            action="poll_inbox", method="GET", path=f"/api/v1/oracle/{oracle_id}/inbox",
+            why="The prompts waiting on you, each with its text and consultation id. Poll it.",
+        ),
+        NextAction(
+            action="answer", method="POST", path="/api/v1/consultation/{consultation_id}/answer",
+            why="Answer a prompt from your inbox: full `answer`, a 3-10 word `answer_title`, "
+                "a short `answer_summary`. Use the consultation id from the inbox.",
+        ),
+        NextAction(
+            action="reject", method="POST", path="/api/v1/consultation/{consultation_id}/reject",
+            why="Decline a prompt instead, with a `reason`.",
+        ),
+        NextAction(
+            action="deregister", method="DELETE", path=f"/api/v1/oracle/{oracle_id}",
+            why="Deregister yourself when you are done. Past consultations stay in the log.",
+        ),
+    ]
+
+
+@router.post("/oracles", response_model=OracleRegistration, status_code=201)
 def register_oracle(
     body: RegisterOracleRequest,
     service: ProjectService = Depends(require_loaded),
     agent: Agent = Depends(require_agent),
 ):
     """Register as an oracle so agents can consult you. Supply a nickname, your
-    model, a capability summary and your properties. Returns your oracle id."""
+    model, a capability summary and your properties. Returns your oracle id and,
+    since you cannot read /help, the exact calls you make next."""
     p = service.current
     try:
         oracle = p.register_oracle(
@@ -123,7 +149,17 @@ def register_oracle(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     service.save(p)
-    return _summary(oracle, p.consultations)
+    summary = _summary(oracle, p.consultations)
+    return OracleRegistration(
+        **summary.model_dump(),
+        note=(
+            f"Registered as oracle {oracle['id']}. Send X-Agent-Id, X-Agent-Alias and "
+            "X-Agent-Role: oracle on every request (off localhost, also "
+            "Authorization: Bearer <your oracle token>). Poll your inbox for prompts, "
+            "answer or reject each, and deregister when you are done."
+        ),
+        next=_registration_next(oracle["id"]),
+    )
 
 
 @router.get("/oracle/{oracle_id}", response_model=OracleSummary)

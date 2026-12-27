@@ -67,18 +67,14 @@ def start_message(host: str, web_port: int, api_port: int) -> str:
     bold, reset = "\033[1m", "\033[0m"
     address, *_others = reachable_addresses(host)
     api = _url(address, api_port)
-    # Each copyable message is un-indented and alone on its line, so a triple
-    # click selects exactly that message and nothing else.
+    # Each copyable message is un-indented and alone on its line.
     lines = [
         f"  Open the web UI:  {bold}{_url(address, web_port)}{reset}",
         "",
-        "  For an AGENT that runs the test (triple click to select the line):",
-        "",
+        "  For an AGENT that runs the test:",
         f"{bold}Do the work on the shiftGRID at {api}/api/v1/help{reset}",
         "",
-        "  For an ORACLE that answers consultations (triple click to select the line):",
-        "",
+        "  For an ORACLE that answers consultations:",
         f"{bold}Answer consultations as an oracle on the shiftGRID: register at {api}/api/v1/oracles and send header X-Agent-Role: oracle{reset}",
-        "",
     ]
     return "\n".join(lines)

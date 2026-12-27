@@ -974,12 +974,15 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   display: inline-flex;
   opacity: 0.55;
 }
-/* Beat `.sidebar nav a svg` (which tints nav icons toward the link's identity
-   color) so the live mark always reads in the green "active" color — on nav
-   links and on the Scope box alike. */
-.sidebar .nav-live svg { display: block; color: var(--ok); }
+/* The live mark takes the colour of the page it sits beside: each nav link
+   (and the Scope box) exposes that page's colour as --link-icon, so an agent on
+   Oracles glows violet, on Endpoints indigo, and so on. Beats `.sidebar nav a
+   svg`, which would otherwise soften it toward --muted. Falls back to the green
+   "active" colour anywhere --link-icon is not set. Both bots of the multi icon
+   inherit it. */
+.sidebar .nav-live svg { display: block; color: var(--link-icon, var(--ok)); }
 .nav-live.is-fresh svg {
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ok) 75%, transparent));
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--link-icon, var(--ok)) 75%, transparent));
 }
 .nav-live.is-fresh .nav-live-main svg {
   animation: navLivePulse 1.7s ease-in-out infinite;
@@ -995,16 +998,19 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   text-transform: uppercase; color: var(--muted);
   margin: 0 0 7px;
 }
+/* The card accent matches the hovered icon's page colour: live.js sets
+   --pop-accent from the icon it is showing (the tooltip lives at body level, so
+   it can't inherit --link-icon). Falls back to green. */
 .nav-pop-card {
   display: flex; align-items: flex-start; gap: 8px;
   padding: 7px 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--ok) 7%, var(--panel));
+  background: color-mix(in srgb, var(--pop-accent, var(--ok)) 7%, var(--panel));
 }
 .nav-pop-card + .nav-pop-card { margin-top: 6px; }
-.nav-pop-card svg { flex: 0 0 auto; color: var(--ok); margin-top: 1px;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ok) 60%, transparent)); }
+.nav-pop-card svg { flex: 0 0 auto; color: var(--pop-accent, var(--ok)); margin-top: 1px;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--pop-accent, var(--ok)) 60%, transparent)); }
 .nav-pop-alias { font-size: 12.5px; font-weight: 600; color: var(--text); }
 .nav-pop-meta { font-size: 11px; color: var(--muted); margin-top: 1px; }
 .nav-pop-meta code {
@@ -1037,6 +1043,8 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .sidebar nav a[href$="/findings"]  { --link-icon: var(--ic-findings); }
 .sidebar nav a[href$="/deepdives"] { --link-icon: var(--ic-deepdives); }
 .sidebar nav a[href$="/oracles"]   { --link-icon: var(--ic-oracles); }
+/* The Scope box isn't a nav link, so give its live mark the scope colour. */
+.sidebar-info-title                { --link-icon: var(--ic-scope); }
 
 .sidebar nav a svg { color: color-mix(in srgb, var(--link-icon) 74%, var(--muted)); }
 /* The checklist/endpoints links each carry a small texture patch on the

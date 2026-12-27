@@ -299,10 +299,18 @@
       var cards = null;
       if (cardsAttr) { try { var p = JSON.parse(cardsAttr); if (p && p.length) cards = p; } catch (e) { cards = null; } }
       if (cards) {
+        // Tint the card to match the hovered icon's page colour. The tooltip is
+        // at body level, so it can't inherit --link-icon: read the icon's own
+        // resolved colour and hand it to the card CSS as --pop-accent.
+        var svg = el.querySelector && el.querySelector('svg');
+        var accent = svg ? getComputedStyle(svg).color : '';
+        if (accent) tip.style.setProperty('--pop-accent', accent);
+        else tip.style.removeProperty('--pop-accent');
         tip.innerHTML = '';
         tip.appendChild(buildCards(cards));
         tip.classList.add('has-cards');
       } else {
+        tip.style.removeProperty('--pop-accent');
         tip.classList.remove('has-cards');
         tip.innerHTML = formatTooltip(text);
       }
@@ -331,7 +339,9 @@
       }, 60);
     }
     function handle(e, fn) {
-      var el = e.target && e.target.closest && e.target.closest('[data-tooltip]');
+      // The live-activity icons carry their agent cards on data-cards and no
+      // data-tooltip, so match either — otherwise hovering them shows nothing.
+      var el = e.target && e.target.closest && e.target.closest('[data-tooltip],[data-cards]');
       if (el) fn(el);
     }
     document.addEventListener('mouseover', function (e) { handle(e, show); });

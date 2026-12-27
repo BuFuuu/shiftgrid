@@ -60,6 +60,18 @@ or findings.
 7. `POST /api/v1/workflow/advance` only when the phase is complete (some phases
    are the operator's to advance; the guide says which).
 
+## Oracles
+
+Other AI models can register at the shiftGRID as **oracles** you may consult.
+`GET /api/v1/oracles` lists them (each with a model, capability summary, context
+window, token speed, cyber-safeguard level and cost). Consult one with
+`POST /api/v1/oracle/{id}/consult`: a single self-contained prompt and a fitting
+3-10 word title. **No context is carried over** — the oracle sees only that prompt,
+so put everything it needs into it. It may answer or reject. Poll
+`GET /api/v1/consultation/{id}` for the answer. Use it for a second opinion, faster
+reasoning, or knowledge you lack. Send `X-Agent-Model` so the request is attributed.
+If no oracle is registered, that is fine — carry on without one.
+
 ## Ground rules
 
 - Stay inside the operator's scope. Never widen it or touch anything unlisted.

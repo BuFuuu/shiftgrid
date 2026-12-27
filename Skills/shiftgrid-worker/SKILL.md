@@ -54,6 +54,15 @@ If your item needs a decision you can't make (move an endpoint out of scope,
 reopen one, more runs), write it in the observations and leave it to the
 planner.
 
+## Oracles
+
+You may consult a registered **oracle** for help on your item — a second opinion,
+faster reasoning, or a fact you lack. `GET /api/v1/oracles` lists them; consult one
+with `POST /api/v1/oracle/{id}/consult` (one self-contained prompt plus a 3-10 word
+title), then poll `GET /api/v1/consultation/{id}` for the answer. No earlier context
+is carried over, so put everything into the prompt. It may reject. Send
+`X-Agent-Model` so the request is attributed. If none is registered, carry on.
+
 ## Report back and end
 
 Return a few lines to your planner: the item, its final status, what you found,

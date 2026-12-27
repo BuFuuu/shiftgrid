@@ -37,6 +37,7 @@ class JsonProjectRepository:
         "deepdives.json": ("deepdives",),
         "notes.json": ("notes",),
         "findings.json": ("findings",),
+        "oracles.json": ("oracles", "consultations"),
     }
 
     def exists(self, folder: Path) -> bool:

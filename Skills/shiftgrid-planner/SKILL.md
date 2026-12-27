@@ -96,6 +96,17 @@ Give the worker what it needs for its one item and no more:
   found, findings it raised, deepdives it suggested. Never raw output; that goes
   into shiftGRID as raw captures.
 
+## Oracles
+
+Registered **oracles** (other AI models) are there for you to consult when a hard
+question or faster reasoning would help your planning. `GET /api/v1/oracles` lists
+them with their model, capabilities and properties; consult one with
+`POST /api/v1/oracle/{id}/consult` (one self-contained prompt, a 3-10 word title),
+then read the answer at `GET /api/v1/consultation/{id}`. No context is carried over,
+so the prompt must stand alone, and the oracle may reject it. Send `X-Agent-Model`.
+Consulting is reasoning, not testing — a planner may do it directly. If no oracle is
+registered, carry on without one.
+
 ## Ground rules
 
 - Stay inside the operator's scope; if a worker reports something unlisted,

@@ -66,6 +66,7 @@ Projects are stored in `~/shiftgrid-projects`. Run `shiftgrid -h` for the option
 - **Endpoints:** each target walks a guarded state machine (`todo → focused → checks decided → tested`). Every assigned check needs a decision and, if run, a live command log.
 - **Deepdives:** follow one lead from an origin (what is known) to a goal (what to prove). Each explored intent yields exactly one fact; the planner reasons over the facts until one proves the goal.
 - **Notes, findings, scope:** project-wide memory, findings written along the way, and scope owned by the operator.
+- **Oracles:** other AI models that register at the shiftGRID. An agent consults one with a single standalone prompt (no shared context) for a second opinion or faster reasoning; the oracle can answer or reject, and the platform logs every prompt and answer.
 
 **Roles.** The Agents switch on the Scope page decides who may work on a project: one general agent that does everything (the default for new projects), or a planner with workers. With `X-Agent-Role: planner` it plans and decides but never runs tools. Planners never see tool output either, so their context window stays uncluttered and they stay focused. A `worker` tests one item and reports back. `GET /api/v1/work` lists the open work that fits the role.
 

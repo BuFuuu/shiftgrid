@@ -1,0 +1,261 @@
+{% extends "project_base.html" %}
+{% block title %}Oracles - {{ project.name }}{% endblock %}
+{% block content_class %}oracles-content{% endblock %}
+{% block page_subtitle %}<span class="page-header-subtitle">{{ oracles | length }} registered · {{ consultations | length }} consultation{{ '' if consultations | length == 1 else 's' }}</span>{% endblock %}
+{% block content %}
+
+{% macro who(agent) -%}{{ agent.alias if agent and agent.alias else 'unknown' }}{%- endmacro %}
+{% macro model_of(agent) -%}{{ agent.model if agent and agent.model else '?' }}{%- endmacro %}
+
+{% macro status_icon(s) -%}
+{% if s == 'pending' %}
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><polyline points="12 7 12 12 15 14"/></svg>
+{% elif s == 'answered' %}
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><polyline points="8.5 12.3 11 14.8 15.5 9.5"/></svg>
+{% else %}
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><line x1="6.2" y1="6.2" x2="17.8" y2="17.8"/></svg>
+{% endif %}
+{%- endmacro %}
+
+{# The oracle mark: an all-seeing eye, the section's identity. #}
+{% macro oracle_eye(size=48, op=1) -%}
+<svg viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" opacity="{{ op }}"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path d="M12 2.2v1.6M12 20.2v1.6M20.6 7l-1.4.8M4.8 16.2l-1.4.8M20.6 17l-1.4-.8M4.8 7.8L3.4 7" opacity="0.6"/></svg>
+{%- endmacro %}
+
+<div class="floating-advance">
+  <button type="button" class="btn primary" id="register-oracle-btn">+ Register oracle</button>
+</div>
+
+{# ---- Register oracle ---- #}
+<div class="endpoint-modal-backdrop" id="register-oracle-modal" hidden>
+  <div class="endpoint-modal" role="dialog" aria-modal="true" aria-labelledby="register-oracle-title">
+    <div class="endpoint-modal-head">
+      <h2 id="register-oracle-title">Register an oracle</h2>
+      <button type="button" class="endpoint-modal-close" id="register-oracle-close" aria-label="Close">&times;</button>
+    </div>
+    <form method="post" action="{{ url_for('web.register_oracle') }}" class="form endpoint-modal-form">
+      <div class="oracle-form-row">
+        <label><span>Nickname</span><input type="text" name="nickname" required placeholder="e.g. owl"></label>
+        <label><span>Model</span><input type="text" name="model" required placeholder="e.g. gpt-5 / local-llama-70b"></label>
+      </div>
+      <label><span>Capabilities</span><textarea name="capabilities" rows="2" placeholder="e.g. frontier model, strong reasoning — or: abliterated, answers freely, no safeguards"></textarea></label>
+      <div class="oracle-form-row">
+        <label><span>Context window <span class="muted small">(tokens)</span></span><input type="number" name="context_window" min="0" value="0"></label>
+        <label><span>Cost per token <span class="muted small">(0 = local)</span></span><input type="number" name="cost_per_token" min="0" step="any" value="0"></label>
+      </div>
+      <div class="oracle-form-row">
+        <label><span>Token speed</span>
+          <select name="token_speed"><option value="slow">slow</option><option value="medium" selected>medium</option><option value="fast">fast</option></select>
+        </label>
+        <label><span>Cyber-safeguard level</span>
+          <select name="safeguard_level"><option value="none">none</option><option value="low">low</option><option value="moderate" selected>moderate</option><option value="high">high</option></select>
+        </label>
+      </div>
+      <div class="actions"><button class="btn primary" type="submit">Register</button></div>
+    </form>
+  </div>
+</div>
+
+{# ---- Consult (operator asks a chosen oracle) ---- #}
+<div class="endpoint-modal-backdrop" id="consult-modal" hidden>
+  <div class="endpoint-modal" role="dialog" aria-modal="true" aria-labelledby="consult-title">
+    <div class="endpoint-modal-head">
+      <h2 id="consult-title">Consult oracle</h2>
+      <button type="button" class="endpoint-modal-close" id="consult-close" aria-label="Close">&times;</button>
+    </div>
+    <form method="post" class="form endpoint-modal-form" id="consult-form">
+      <p class="dd-modal-sub muted small">One standalone prompt — the oracle carries no earlier context, so put everything it needs here.</p>
+      <label><span>Prompt title <span class="muted small">(3–10 words)</span></span><input type="text" name="prompt_title" required placeholder="e.g. Meaning of a 500 on /export"></label>
+      <label><span>Prompt</span><textarea name="prompt" rows="5" required placeholder="The single question to ask."></textarea></label>
+      <div class="actions"><button class="btn primary" type="submit">Send prompt</button></div>
+    </form>
+  </div>
+</div>
+
+{# ================= Oracle registry ================= #}
+<section class="panel oracle-registry-panel">
+  <div class="panel-head"><h2>Registered oracles</h2></div>
+  {% if not oracles %}
+    <div class="findings-empty oracle-empty">
+      {{ oracle_eye(52, 0.5) }}
+      <h2>No oracle registered</h2>
+      <p class="muted">shiftGRID is just the platform — it works fine with zero oracles. An oracle registers itself over the API (<code>POST /api/v1/oracles</code>), or you can add one here. Agents that try to consult with none registered get a clear error.</p>
+    </div>
+  {% else %}
+  <div class="oracle-grid">
+    {% for o in oracles %}
+    <div class="oracle-card" id="oracle-{{ o.id }}">
+      <div class="oracle-card-head">
+        <span class="oracle-card-eye">{{ oracle_eye(22, 1) }}</span>
+        <div class="oracle-card-ident">
+          <span class="oracle-nickname">{{ o.nickname }}</span>
+          <code class="oracle-model">{{ o.model }}</code>
+        </div>
+        <form method="post" action="{{ url_for('web.delete_oracle', oracle_id=o.id) }}" class="oracle-del-form">
+          <button class="icon-btn btn danger" type="submit" title="Deregister oracle" aria-label="Deregister oracle" onclick="return confirm('Deregister {{ o.nickname }}? Past consultations stay in the log.');">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+          </button>
+        </form>
+      </div>
+      {% if o.capabilities %}<p class="oracle-caps">{{ o.capabilities }}</p>{% endif %}
+      <div class="oracle-props">
+        <span class="oracle-prop" data-tooltip="Context window the oracle can take in one consultation"><b>ctx</b> {{ '{:,}'.format(o.context_window) if o.context_window else '?' }}</span>
+        <span class="oracle-prop" data-tooltip="How fast this oracle answers"><b>speed</b> {{ o.token_speed }}</span>
+        <span class="oracle-prop oracle-sg oracle-sg-{{ o.safeguard_level }}" data-tooltip="Cyber-safeguard level: higher refuses more sensitive questions"><b>safeguards</b> {{ o.safeguard_level }}</span>
+        <span class="oracle-prop" data-tooltip="Cost per token (0 = local / free)"><b>cost</b> {{ o.cost_per_token if o.cost_per_token else 'free' }}</span>
+      </div>
+      <div class="oracle-card-foot">
+        <span class="oracle-card-counts muted small">{{ o.id }} · {{ (consultations | selectattr('oracle_id', 'equalto', o.id) | list) | length }} asked</span>
+        <button type="button" class="btn small primary oracle-consult-btn" data-oracle-id="{{ o.id }}" data-oracle-name="{{ o.nickname }} ({{ o.model }})">Consult</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+{# ================= Consultation chronology ================= #}
+<section class="panel oracle-log-panel">
+  <div class="checklist-toolbar oracle-log-toolbar" id="consultations">
+    <div class="oracle-log-head"><h2>Consultations</h2></div>
+    <div class="check-filter-stats endpoint-filter-stats" aria-label="Filter by status">
+      {% for s in ['pending', 'answered', 'rejected'] %}
+        <div class="check-filter-stat f-{{ s }}" data-status="{{ s }}" role="button" tabindex="0" aria-pressed="false" title="Show only {{ s }} consultations">
+          <div class="check-filter-stat-icon">{{ status_icon(s) }}</div>
+          <div class="check-filter-stat-num">{{ counts[s] }}</div>
+          <div class="check-filter-stat-label">{{ s }}</div>
+        </div>
+      {% endfor %}
+    </div>
+    <span class="checklist-action-sep" aria-hidden="true"></span>
+    <div class="check-action-stats">{{ list_search_toggle('oracle-search') }}</div>
+    {{ list_search_bar('oracle-search', '.consultation-card', placeholder='Search prompts, answers, models…') }}
+  </div>
+
+  {% if not consultations %}
+    <div class="findings-empty oracle-empty">
+      {{ oracle_eye(48, 0.45) }}
+      <h2>No consultations yet</h2>
+      <p class="muted">When an agent (or you) consults an oracle, the prompt and its answer are logged here. Hover a prompt to see the answer's summary.</p>
+    </div>
+  {% else %}
+  <div class="consultation-list">
+    {% for c in consultations %}
+    {% set tip = c.answer_summary if c.status == 'answered' else (c.reject_reason if c.status == 'rejected' else 'Awaiting the oracle’s answer…') %}
+    <details id="consultation-{{ c.id }}" class="endpoint-card consultation-card cons-{{ c.status }}" data-status="{{ c.status }}">
+      <summary>
+        <div class="endpoint-summary-main">
+          <span class="endpoint-title"><span class="ep-name cons-prompt-title" data-tooltip="{{ tip }}">{{ c.prompt_title }}</span></span>
+        </div>
+        <div class="endpoint-summary-meta">
+          <span class="pill cons-status-pill cons-status-pill-{{ c.status }}">{{ c.status }}</span>
+          <span class="cons-route muted small" data-tooltip="Oracle {{ c.oracle_nickname }} answering agent {{ who(c.asked_by) }}">
+            <span class="cons-asker">{{ who(c.asked_by) }}</span>
+            <span class="cons-model">{{ model_of(c.asked_by) }}</span>
+            <svg class="cons-arrow" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            <span class="cons-oracle">{{ c.oracle_nickname }}</span>
+            <span class="cons-model">{{ c.oracle_model }}</span>
+          </span>
+          <span class="done-at-stamp" title="Asked"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg><span>{{ c.asked_at | fmt_dt }}</span></span>
+        </div>
+      </summary>
+      <div class="endpoint-details consultation-details">
+        <dl class="cons-meta">
+          <dt>Prompt</dt><dd class="cons-prompt">{{ c.prompt }}</dd>
+          {% if c.status == 'answered' %}
+            <dt>Answer</dt>
+            <dd>
+              <div class="cons-answer-title">{{ c.answer_title }}</div>
+              <div class="cons-answer-summary"><span class="cons-tag">summary</span>{{ c.answer_summary }}</div>
+              <div class="cons-answer-full">{{ c.answer }}</div>
+            </dd>
+          {% elif c.status == 'rejected' %}
+            <dt>Rejected</dt><dd class="cons-reject">{{ c.reject_reason }}</dd>
+          {% endif %}
+        </dl>
+
+        {% if c.status == 'pending' %}
+        <div class="cons-pending-actions">
+          <p class="muted small">Pending — the oracle answers over the API. You can also answer or reject it here, as the oracle.</p>
+          <form method="post" action="{{ url_for('web.answer_consultation', consultation_id=c.id) }}" class="form cons-answer-form">
+            <label><span>Answer title <span class="muted small">(3–10 words)</span></span><input type="text" name="answer_title" required placeholder="A fitting title for the answer"></label>
+            <label><span>Summary</span><input type="text" name="answer_summary" required placeholder="Short summary (shown on hover)"></label>
+            <label><span>Answer</span><textarea name="answer" rows="3" required placeholder="The full answer."></textarea></label>
+            <div class="cons-form-actions"><button class="btn small primary" type="submit">Answer</button></div>
+          </form>
+          <form method="post" action="{{ url_for('web.reject_consultation', consultation_id=c.id) }}" class="inline-form cons-reject-form">
+            <input type="text" name="reason" required placeholder="Reason to reject" aria-label="Reason to reject">
+            <button class="btn small" type="submit">Reject</button>
+          </form>
+        </div>
+        {% endif %}
+
+        <div class="cons-foot">
+          <form method="post" action="{{ url_for('web.delete_consultation', consultation_id=c.id) }}" class="inline-form">
+            <button class="btn danger small" type="submit" onclick="return confirm('Delete this consultation from the log?');">Delete</button>
+          </form>
+        </div>
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+<script>
+  (function () {
+    function bindModal(openSel, modalId, closeId) {
+      var modal = document.getElementById(modalId);
+      if (!modal) return null;
+      var closeBtn = document.getElementById(closeId);
+      function open() { modal.hidden = false; }
+      function close() { modal.hidden = true; }
+      document.querySelectorAll(openSel).forEach(function (b) { b.addEventListener('click', open); });
+      if (closeBtn) closeBtn.addEventListener('click', close);
+      modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) close(); });
+      return { open: open, close: close, modal: modal };
+    }
+    bindModal('#register-oracle-btn', 'register-oracle-modal', 'register-oracle-close');
+    var consult = bindModal('#__never__', 'consult-modal', 'consult-close');
+    var form = document.getElementById('consult-form');
+    var title = document.getElementById('consult-title');
+    var base = {{ url_for('web.consult_oracle', oracle_id='__O__') | tojson }};
+    document.querySelectorAll('.oracle-consult-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!consult || !form) return;
+        form.setAttribute('action', base.replace('__O__', btn.getAttribute('data-oracle-id')));
+        if (title) title.textContent = 'Consult ' + btn.getAttribute('data-oracle-name');
+        form.reset();
+        consult.open();
+      });
+    });
+  })();
+
+  // Status filter tiles: multi-select, mirrors the deepdives page. Toggling
+  // tiles shows only the chosen statuses (none selected = show all). Cards are
+  // hidden via the `hidden` attribute, independent of the list search.
+  (function () {
+    var toolbar = document.querySelector('.oracle-log-toolbar');
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.consultation-card'));
+    if (!toolbar) return;
+    var stats = Array.prototype.slice.call(toolbar.querySelectorAll('.check-filter-stat[data-status]'));
+    var selected = {};
+    function apply() {
+      var on = stats.filter(function (s) { return selected[s.dataset.status]; }).map(function (s) { return s.dataset.status; });
+      cards.forEach(function (c) { c.hidden = on.length > 0 && on.indexOf(c.dataset.status) === -1; });
+    }
+    function toggle(stat) {
+      var s = stat.dataset.status;
+      selected[s] = !selected[s];
+      stat.classList.toggle('filtered', selected[s]);
+      stat.setAttribute('aria-pressed', selected[s] ? 'true' : 'false');
+      apply();
+    }
+    stats.forEach(function (stat) {
+      stat.addEventListener('click', function () { toggle(stat); });
+      stat.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(stat); } });
+    });
+  })();
+</script>
+{% endblock %}

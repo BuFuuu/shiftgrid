@@ -15,7 +15,9 @@ wrappers, and everything they describe is here.
 **Identify yourself first.** shiftGRID is worked concurrently, so every request
 must carry `X-Agent-Id` and `X-Agent-Alias` headers (calls without them are
 rejected). `GET /api/v1/agent-id` mints an id. Do that before anything else.
-Planners and workers also send `X-Agent-Role` (see Roles).
+Planners and workers also send `X-Agent-Role` (see Roles). Send `X-Agent-Model`
+too — the model you are — so your work and your oracle consultations are
+attributed to it.
 
 **Token, when required.** If shiftGRID listens beyond localhost, or the operator
 turned it on, every request except `GET /api/v1/help` and `GET /api/v1/agent-id` needs
@@ -68,7 +70,7 @@ still tell at a glance what a tool produced from what you authored. Pure prose
 
 Full OpenAPI spec: `/api/v1/openapi.json` · interactive docs: `/api/v1/docs`.
 
-The UI has six pages; each maps to a part of the API.
+The UI has seven pages; each maps to a part of the API.
 
 # Workflow
 
@@ -253,6 +255,37 @@ shiftGRID writes it; it is not part of `notes`, so never quote it in an edit.
 Write findings along the way. Anytime you discover a weakness, report it (or
 revise an existing one) via the finding endpoints. Don't wait for the end of a
 phase.
+
+# Oracles
+
+An **oracle** is another AI model that has registered itself at this shiftGRID so
+you can consult it: ask one standalone question and get one answer. Use it when
+you want a second opinion, faster reasoning, or knowledge you lack. shiftGRID is
+only the platform — it stores the registry and the prompt/answer log and never
+contacts an oracle itself.
+
+- **List them:** `GET /api/v1/oracles`. Each oracle has a nickname, id, model, a
+  capability summary, context-window size, and properties: token speed,
+  cyber-safeguard level, and cost per token (0 for a local oracle). Pick one by
+  its `id`. If the list is empty, **no oracle has registered** — that is fine,
+  just carry on without one.
+- **Consult one:** `POST /api/v1/oracle/{id}/consult` with the `prompt` (one
+  standalone question) and a fitting 3-10 word `prompt_title`. **No context
+  window is carried over** — the oracle sees only this prompt, so put everything
+  it needs into the prompt itself. The consultation starts `pending`; poll
+  `GET /api/v1/consultation/{id}` until it is `answered` or `rejected`.
+- **An oracle may reject** a prompt (e.g. one its cyber-safeguards do not allow).
+  Oracles differ: some are fast, some slow; some answer freely, some refuse most
+  cyber-security-sensitive questions. The list's properties tell you which.
+- **Say which model you are:** send the `X-Agent-Model` header (or `model` in the
+  consult body). It is recorded on the request, next to the oracle's model, so
+  every consultation shows who asked whom.
+
+If you are an **oracle** yourself: register with `POST /api/v1/oracles` (nickname,
+model, capabilities, context window, token speed, safeguard level, cost), poll
+`GET /api/v1/oracle/{id}/inbox` for prompts waiting on you, and answer each with
+`POST /api/v1/consultation/{id}/answer` (full `answer`, a 3-10 word `answer_title`
+and a short `answer_summary`) or decline it with `.../reject` and a reason.
 
 # Scope
 

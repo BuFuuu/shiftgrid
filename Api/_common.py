@@ -376,6 +376,21 @@ RESOURCES: dict[str, Any] = {
         "fact": "/api/v1/deepdive/{deepdive_id}/intent/{intent_id}/fact",
     },
     "findings": "/api/v1/findings",
+    "oracles": {
+        "all": "/api/v1/oracles",
+        "register": "/api/v1/oracles",
+        "consultations": "/api/v1/consultations",
+    },
+    "oracle": {
+        "get": "/api/v1/oracle/{oracle_id}",
+        "consult": "/api/v1/oracle/{oracle_id}/consult",
+        "inbox": "/api/v1/oracle/{oracle_id}/inbox",
+    },
+    "consultation": {
+        "get": "/api/v1/consultation/{consultation_id}",
+        "answer": "/api/v1/consultation/{consultation_id}/answer",
+        "reject": "/api/v1/consultation/{consultation_id}/reject",
+    },
     "finding": {
         "get": "/api/v1/finding/{finding_id}",
         "create": "/api/v1/finding",

@@ -87,6 +87,7 @@
   --ic-notes:     var(--sp-orange);
   --ic-findings:  var(--sp-amber);
   --ic-deepdives: var(--sp-magenta);
+  --ic-oracles:   var(--sp-purple);
 }
 
 :root[data-theme="light"] {
@@ -134,6 +135,7 @@
   --ic-notes:     var(--sp-orange);
   --ic-findings:  var(--sp-amber);
   --ic-deepdives: var(--sp-magenta);
+  --ic-oracles:   var(--sp-purple);
 }
 
 * { box-sizing: border-box; }
@@ -325,6 +327,7 @@ body[data-section="workflow"]  #sg-blue { fill: var(--ic-workflow); }
 body[data-section="checklist"] #sg-blue { fill: var(--ic-checklist); }
 body[data-section="endpoints"] #sg-blue { fill: var(--ic-endpoints); }
 body[data-section="deepdives"] #sg-blue { fill: var(--ic-deepdives); }
+body[data-section="oracles"]   #sg-blue { fill: var(--ic-oracles); }
 body[data-section="notes"]     #sg-blue { fill: var(--ic-notes); }
 body[data-section="findings"]  #sg-blue { fill: var(--ic-findings); }
 #sg-blue.sg-lift { animation: sg-blue-lift 3.4s 1 both; }
@@ -494,6 +497,7 @@ main.content.projects-content { max-width: 1500px; width: 100%; }
 .page-header-notes     { --page-accent: var(--ic-notes); }
 .page-header-findings  { --page-accent: var(--ic-findings); }
 .page-header-deepdives { --page-accent: var(--ic-deepdives); }
+.page-header-oracles   { --page-accent: var(--ic-oracles); }
 .page-header-projects  .page-header-icon { color: var(--ic-projects); }
 .page-header-scope     .page-header-icon { color: var(--ic-scope); }
 .page-header-workflow  .page-header-icon { color: var(--ic-workflow); }
@@ -502,6 +506,7 @@ main.content.projects-content { max-width: 1500px; width: 100%; }
 .page-header-notes     .page-header-icon { color: var(--ic-notes); }
 .page-header-findings  .page-header-icon { color: var(--ic-findings); }
 .page-header-deepdives .page-header-icon { color: var(--ic-deepdives); }
+.page-header-oracles   .page-header-icon { color: var(--ic-oracles); }
 
 /* Pixel-terminal accents: counts, IDs and the section subtitle render in the
    VT face so numbers read like a readout rather than body text. Scoped to small
@@ -944,6 +949,7 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .sidebar nav a[href$="/notes"]     { --link-icon: var(--ic-notes); }
 .sidebar nav a[href$="/findings"]  { --link-icon: var(--ic-findings); }
 .sidebar nav a[href$="/deepdives"] { --link-icon: var(--ic-deepdives); }
+.sidebar nav a[href$="/oracles"]   { --link-icon: var(--ic-oracles); }
 
 .sidebar nav a svg { color: color-mix(in srgb, var(--link-icon) 74%, var(--muted)); }
 /* The checklist/endpoints links each carry a small texture patch on the
@@ -4660,3 +4666,134 @@ a.pill.evidence-artifact { font-style: italic; }
 :root[data-theme="dark"] :is(.stage-marker .stage-num, .stage-marker .stage-icon, .phase-marker > *) { color: color-mix(in srgb, currentColor 55%, white); opacity: 1; }
 :root[data-theme="dark"] .effort-option[aria-disabled="true"] { opacity: 0.85; }
 :root[data-theme="dark"] .pill.dd-status-pill-active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+
+/* ============================================================================
+   ORACLES PAGE
+   An oracle is another AI model registered at the shiftGRID; agents consult it
+   with one standalone prompt. The page has two parts: the oracle registry
+   (cards) and the consultation chronology (prompt title visible, answer summary
+   on hover). Identity colour: --ic-oracles (violet), its mark an all-seeing eye.
+   ========================================================================== */
+.oracles-content .panel { margin-bottom: 18px; }
+.oracle-registry-panel .panel-head,
+.oracle-log-head { margin-bottom: 14px; }
+.oracle-log-head h2 { margin: 0; }
+
+/* Status filter tiles (3 instead of the endpoint page's 5). */
+.oracle-log-toolbar .endpoint-filter-stats { grid-template-columns: repeat(3, 1fr); }
+.check-filter-stat.f-pending   { --stat-color: var(--accent); }
+.check-filter-stat.f-answered  { --stat-color: var(--ok); }
+.check-filter-stat.f-rejected  { --stat-color: var(--muted); }
+
+/* Empty states reuse the findings-empty frame, tinted to the oracle colour. */
+.oracle-empty { color: var(--ic-oracles); }
+.oracle-empty h2 { color: var(--text); }
+.oracle-empty p { max-width: 62ch; margin: 6px auto 0; }
+
+/* ---- Registry cards ---- */
+.oracle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+.oracle-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--ic-oracles);
+  border-radius: 12px;
+  padding: 14px;
+}
+.oracle-card-head { display: flex; align-items: flex-start; gap: 10px; }
+.oracle-card-eye { color: var(--ic-oracles); flex: 0 0 auto; display: inline-flex; margin-top: 1px; }
+.oracle-card-ident { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.oracle-nickname { font-weight: 700; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.oracle-model { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+.oracle-del-form { margin: 0; flex: 0 0 auto; }
+.oracle-del-form .icon-btn { padding: 5px; }
+.oracle-caps { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+
+.oracle-props { display: flex; flex-wrap: wrap; gap: 6px; }
+.oracle-prop {
+  font-size: 11px;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.oracle-prop b { color: var(--text); font-weight: 600; margin-right: 3px; }
+/* Safeguard level: cool (open) -> warm (guarded), so the spread reads at a glance. */
+.oracle-sg-none     { border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+.oracle-sg-none b   { color: var(--warn); }
+.oracle-sg-high     { border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.oracle-sg-high b   { color: var(--ok); }
+
+.oracle-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
+.oracle-card-counts { overflow-wrap: anywhere; }
+
+.oracle-form-row { display: flex; gap: 12px; }
+.oracle-form-row > label { flex: 1 1 0; min-width: 0; }
+.oracles-content .endpoint-modal input[type=number],
+.oracles-content .endpoint-modal select {
+  background: var(--panel-2);
+  border: 1px solid var(--control-border);
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  width: 100%;
+}
+
+/* ---- Consultation chronology ---- */
+.consultation-list { display: flex; flex-direction: column; gap: 12px; }
+.consultation-card[hidden] { display: none; }
+.consultation-card.cons-pending,
+.consultation-card.cons-pending[open] { border-left-color: var(--accent); }
+.consultation-card.cons-answered,
+.consultation-card.cons-answered[open] { border-left-color: var(--ok); }
+.consultation-card.cons-rejected { opacity: 0.8; border-left-color: var(--muted); }
+
+.cons-prompt-title { cursor: help; }
+.pill.cons-status-pill { font-weight: 600; }
+.pill.cons-status-pill-pending  { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.pill.cons-status-pill-answered { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.pill.cons-status-pill-rejected { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }
+
+/* Who asked whom: agent (alias/model) -> oracle (nickname/model). */
+.cons-route { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.cons-route .cons-model {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel-2);
+}
+.cons-route .cons-asker { color: var(--accent); font-weight: 600; }
+.cons-route .cons-oracle { color: var(--ic-oracles); font-weight: 600; }
+.cons-route .cons-arrow { color: var(--muted); flex: 0 0 auto; }
+
+.cons-meta { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px 16px; margin: 0 0 14px; font-size: 13px; }
+.cons-meta dt { color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; padding-top: 2px; }
+.cons-meta dd { margin: 0; color: var(--text); line-height: 1.55; overflow-wrap: anywhere; }
+.cons-prompt { white-space: pre-wrap; }
+.cons-answer-title { font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.cons-answer-summary { font-size: 12.5px; color: var(--text); background: var(--bg-2); border: 1px solid var(--border); border-left: 3px solid var(--ok); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+.cons-answer-full { white-space: pre-wrap; color: var(--muted); }
+.cons-tag { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin-right: 8px; font-weight: 700; }
+.cons-reject { color: var(--muted); }
+
+.cons-pending-actions { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px; display: flex; flex-direction: column; gap: 10px; }
+.cons-answer-form { gap: 8px; }
+.cons-answer-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.cons-form-actions { display: flex; justify-content: flex-end; }
+.cons-reject-form { display: flex; align-items: center; gap: 8px; margin: 0; }
+.cons-reject-form input[type=text] { flex: 1 1 auto; }
+.cons-foot { display: flex; justify-content: flex-end; margin-top: 12px; }

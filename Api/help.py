@@ -40,6 +40,7 @@ carry two headers:**
 
     X-Agent-Id: <your id>
     X-Agent-Alias: <your alias>
+    X-Agent-Model: <the model you are>
 
 Calls without them are rejected (HTTP 400).
 
@@ -57,7 +58,8 @@ Before using the `agent_id` served with this response, look for a
          <agent_id>
          <alias>
 
-Then send both on every request via the headers above.
+Then send these on every request via the headers above. Send `X-Agent-Model`
+with the model you are too, so your work and oracle consultations are attributed.
 
 ## Subagents
 If you know you are a **subagent** (shorter-lived, more temporal), do not touch

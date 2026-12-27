@@ -30,6 +30,7 @@ class Agent:
     id: str
     alias: str
     role: str | None = None
+    model: str | None = None
 
     def tag(self) -> dict:
         tag = {"id": self.id, "alias": self.alias}
@@ -43,6 +44,7 @@ def require_agent(
     x_agent_id: str | None = Header(default=None),
     x_agent_alias: str | None = Header(default=None),
     x_agent_role: str | None = Header(default=None),
+    x_agent_model: str | None = Header(default=None),
 ) -> Agent:
     """Enforce that the caller identifies itself. Applied to the whole API
     surface except the two bootstrap endpoints (GET /help, GET /agent-id).
@@ -70,7 +72,8 @@ def require_agent(
     role = parse_role(x_agent_role)
     route = request.scope.get("route")
     path = getattr(route, "path", None) or ""
-    agent = Agent(id=x_agent_id.strip(), alias=x_agent_alias.strip(), role=role)
+    agent = Agent(id=x_agent_id.strip(), alias=x_agent_alias.strip(), role=role,
+                  model=(x_agent_model or "").strip() or None)
     service = get_service(request)
     # Listing, creating and switching projects isn't work on the loaded one.
     if service.is_loaded and service.current.agent_mode_set and not path.startswith("/api/v1/projects"):

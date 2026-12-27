@@ -1,0 +1,264 @@
+"""Oracle API. An oracle is another AI model that registers itself at the
+shiftGRID; agents consult it with one standalone prompt and get one answer back.
+
+  Register (the oracle):   POST /oracles
+  List / read:             GET  /oracles, GET /oracle/{id}
+  Consult (an agent):      POST /oracle/{id}/consult
+  Answer / reject (oracle):POST /consultation/{id}/answer | /reject
+  Inbox (the oracle):      GET  /oracle/{id}/inbox   (its pending prompts)
+  Log:                     GET  /consultations, GET /consultation/{id}
+
+shiftGRID only stores the registry and the prompt/answer log; it never contacts
+an oracle itself. Zero oracles is fine — consulting then returns a clear error.
+Off localhost these calls need the API token like every other API call."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+
+from Application import ProjectService
+from Domain.project.oracles import CONSULTATION_STATUSES
+
+from ..deps import Agent, require_agent, require_loaded
+from ..oracle_schemas import (
+    AnswerConsultationRequest,
+    Consultation,
+    ConsultationsListResponse,
+    ConsultRequest,
+    OracleSummary,
+    OraclesListResponse,
+    RegisterOracleRequest,
+    RejectConsultationRequest,
+)
+from ..schemas import DeleteResponse, NextAction
+
+router = APIRouter()
+
+_NO_ORACLE_MESSAGE = (
+    "No oracle has registered at this shiftGRID. The platform works fine with zero "
+    "oracles — there is just nothing to consult. An oracle registers with "
+    "POST /api/v1/oracles. Carry on without one."
+)
+
+
+def _summary(oracle: dict, consultations: list[dict]) -> OracleSummary:
+    rel = [c for c in consultations if c["oracle_id"] == oracle["id"]]
+    return OracleSummary(
+        id=oracle["id"],
+        nickname=oracle["nickname"],
+        model=oracle["model"],
+        capabilities=oracle.get("capabilities", ""),
+        context_window=oracle.get("context_window", 0),
+        token_speed=oracle.get("token_speed", "medium"),
+        safeguard_level=oracle.get("safeguard_level", "moderate"),
+        cost_per_token=oracle.get("cost_per_token", 0.0),
+        registered_by=oracle.get("registered_by") or None,
+        registered_at=oracle.get("registered_at", 0),
+        consultations=len(rel),
+        answered=sum(1 for c in rel if c["status"] == "answered"),
+        rejected=sum(1 for c in rel if c["status"] == "rejected"),
+        pending=sum(1 for c in rel if c["status"] == "pending"),
+    )
+
+
+def _consultation_next(c: dict) -> NextAction | None:
+    """The call that moves this consultation forward, for whoever reads it."""
+    if c["status"] == "pending":
+        return NextAction(
+            action="await_or_answer",
+            method="POST",
+            path=f"/api/v1/consultation/{c['id']}/answer",
+            why=(
+                "Pending. The oracle answers (POST .../answer) or rejects it "
+                "(POST .../reject); the asking agent polls GET /api/v1/consultation/"
+                f"{c['id']} until it is answered or rejected."
+            ),
+        )
+    return None
+
+
+def _view(c: dict) -> Consultation:
+    return Consultation(**c, next=_consultation_next(c))
+
+
+@router.get("/oracles", response_model=OraclesListResponse)
+def list_oracles(service: ProjectService = Depends(require_loaded), agent: Agent = Depends(require_agent)):
+    """Every oracle registered at this shiftGRID, with its model, capabilities and
+    properties (context window, token speed, cyber-safeguard level, cost per
+    token) plus how many consultations it has handled. Pick one to consult by its
+    `id`. Empty, with a message, when no oracle has registered."""
+    p = service.current
+    oracles = [_summary(o, p.consultations) for o in p.oracles]
+    return OraclesListResponse(oracles=oracles, message="" if oracles else _NO_ORACLE_MESSAGE)
+
+
+@router.post("/oracles", response_model=OracleSummary, status_code=201)
+def register_oracle(
+    body: RegisterOracleRequest,
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Register as an oracle so agents can consult you. Supply a nickname, your
+    model, a capability summary and your properties. Returns your oracle id."""
+    p = service.current
+    try:
+        oracle = p.register_oracle(
+            body.nickname,
+            body.model,
+            capabilities=body.capabilities,
+            context_window=body.context_window,
+            token_speed=body.token_speed,
+            safeguard_level=body.safeguard_level,
+            cost_per_token=body.cost_per_token,
+            registered_by={"id": agent.id, "alias": agent.alias, "model": agent.model}
+            if agent.model else {"id": agent.id, "alias": agent.alias},
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    service.save(p)
+    return _summary(oracle, p.consultations)
+
+
+@router.get("/oracle/{oracle_id}", response_model=OracleSummary)
+def get_oracle(oracle_id: str, service: ProjectService = Depends(require_loaded), agent: Agent = Depends(require_agent)):
+    """One oracle's registration and its consultation tallies."""
+    p = service.current
+    oracle = p.get_oracle(oracle_id)
+    if oracle is None:
+        raise HTTPException(status_code=404, detail=f"unknown oracle {oracle_id}")
+    return _summary(oracle, p.consultations)
+
+
+@router.delete("/oracle/{oracle_id}", response_model=DeleteResponse)
+def deregister_oracle(oracle_id: str, service: ProjectService = Depends(require_loaded), agent: Agent = Depends(require_agent)):
+    """Deregister an oracle. Past consultations with it stay in the log."""
+    p = service.current
+    removed = p.remove_oracle(oracle_id)
+    service.save(p)
+    return DeleteResponse(removed=removed)
+
+
+def _resolve_model(agent: Agent, body_model: str | None) -> str:
+    model = (agent.model or body_model or "").strip()
+    if not model:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "agent_model_required",
+                "message": (
+                    "Say which model you are before consulting an oracle, so the request is "
+                    "attributed. Send the X-Agent-Model header on your requests (preferred), or "
+                    "pass `model` in this body."
+                ),
+            },
+        )
+    return model
+
+
+@router.post("/oracle/{oracle_id}/consult", response_model=Consultation, status_code=201)
+def consult_oracle(
+    oracle_id: str,
+    body: ConsultRequest,
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Ask an oracle one standalone question. No earlier context is carried over —
+    the oracle sees only this prompt. It may answer or reject. Give a fitting
+    3-10 word `prompt_title`. The consultation starts `pending`; poll
+    GET /api/v1/consultation/{id} for the answer."""
+    p = service.current
+    if not p.oracles:
+        raise HTTPException(status_code=409, detail={"error": "no_oracle_registered", "message": _NO_ORACLE_MESSAGE})
+    if p.get_oracle(oracle_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"unknown oracle {oracle_id} — GET /api/v1/oracles lists the registered ones",
+        )
+    model = _resolve_model(agent, body.model)
+    try:
+        c = p.consult_oracle(
+            oracle_id, body.prompt, body.prompt_title,
+            asked_by={"id": agent.id, "alias": agent.alias, "model": model},
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    service.save(p)
+    return _view(c)
+
+
+@router.get("/oracle/{oracle_id}/inbox", response_model=ConsultationsListResponse)
+def oracle_inbox(oracle_id: str, service: ProjectService = Depends(require_loaded), agent: Agent = Depends(require_agent)):
+    """An oracle polls here for the prompts waiting on it (its pending
+    consultations), then answers or rejects each one."""
+    p = service.current
+    if p.get_oracle(oracle_id) is None:
+        raise HTTPException(status_code=404, detail=f"unknown oracle {oracle_id}")
+    pending = [_view(c) for c in p.oracle_consultations(oracle_id) if c["status"] == "pending"]
+    return ConsultationsListResponse(
+        consultations=pending,
+        message="" if pending else "No prompts are waiting on this oracle.",
+    )
+
+
+@router.get("/consultations", response_model=ConsultationsListResponse)
+def list_consultations(
+    status: str | None = Query(None, description="Only this status: " + ", ".join(CONSULTATION_STATUSES)),
+    oracle_id: str | None = Query(None, description="Only consultations with this oracle."),
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """The prompt/answer log, newest first: every consultation with its oracle,
+    the asking agent and model, and the answer (or reject reason)."""
+    if status is not None and status not in CONSULTATION_STATUSES:
+        raise HTTPException(status_code=400, detail=f"status must be one of: {', '.join(CONSULTATION_STATUSES)}")
+    p = service.current
+    items = [c for c in p.consultations
+             if (status is None or c["status"] == status)
+             and (oracle_id is None or c["oracle_id"] == oracle_id)]
+    items = sorted(items, key=lambda c: c.get("asked_at", 0), reverse=True)
+    return ConsultationsListResponse(consultations=[_view(c) for c in items])
+
+
+@router.get("/consultation/{consultation_id}", response_model=Consultation)
+def get_consultation(consultation_id: str, service: ProjectService = Depends(require_loaded), agent: Agent = Depends(require_agent)):
+    """One consultation: the prompt, its status, and the answer or reject reason."""
+    p = service.current
+    c = p.get_consultation(consultation_id)
+    if c is None:
+        raise HTTPException(status_code=404, detail=f"unknown consultation {consultation_id}")
+    return _view(c)
+
+
+@router.post("/consultation/{consultation_id}/answer", response_model=Consultation)
+def answer_consultation(
+    consultation_id: str,
+    body: AnswerConsultationRequest,
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Answer a pending consultation (the oracle). Give the full `answer`, a
+    fitting 3-10 word `answer_title`, and a short `answer_summary`."""
+    p = service.current
+    try:
+        c = p.answer_consultation(consultation_id, body.answer, body.answer_title, body.answer_summary)
+    except ValueError as e:
+        raise HTTPException(status_code=404 if str(e).startswith("unknown") else 409, detail=str(e))
+    service.save(p)
+    return _view(c)
+
+
+@router.post("/consultation/{consultation_id}/reject", response_model=Consultation)
+def reject_consultation(
+    consultation_id: str,
+    body: RejectConsultationRequest,
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Reject a pending consultation (the oracle), with a reason. An oracle may
+    reject any prompt — e.g. one its cyber-safeguards do not allow."""
+    p = service.current
+    try:
+        c = p.reject_consultation(consultation_id, body.reason)
+    except ValueError as e:
+        raise HTTPException(status_code=404 if str(e).startswith("unknown") else 409, detail=str(e))
+    service.save(p)
+    return _view(c)

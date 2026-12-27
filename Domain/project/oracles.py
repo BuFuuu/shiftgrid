@@ -55,6 +55,22 @@ class OraclesMixin:
     def oracle_consultations(self, oracle_id: str) -> list[dict]:
         return [c for c in self.consultations if c["oracle_id"] == oracle_id]
 
+    def oracle_models_used(self, oracle_id: str) -> list[str]:
+        """Every distinct model this oracle has actually answered with, plus the
+        model it registered as — order: registered first, then newly seen. The
+        answering model is self-reported by the agent on each answer, so a silent
+        downgrade it is unaware of cannot be caught here."""
+        oracle = self.get_oracle(oracle_id)
+        used: list[str] = []
+        if oracle and (oracle.get("model") or "").strip():
+            used.append(oracle["model"].strip())
+        for c in self.oracle_consultations(oracle_id):
+            m = (c.get("answered_model") or "").strip()
+            # A UI answer by the operator is a manual stand-in, not a model.
+            if m and m != "operator (web UI)" and m not in used:
+                used.append(m)
+        return used
+
     # ---- registry ----
 
     def register_oracle(
@@ -148,6 +164,8 @@ class OraclesMixin:
             "answer_summary": None,
             "reject_reason": None,
             "asked_by": asked_by or {},
+            "answered_by": {},
+            "answered_model": None,
             "asked_at": _now(),
             "answered_at": None,
         }
@@ -155,7 +173,8 @@ class OraclesMixin:
         return consultation
 
     def answer_consultation(
-        self, consultation_id: str, answer: str, answer_title: str, answer_summary: str
+        self, consultation_id: str, answer: str, answer_title: str, answer_summary: str,
+        *, answered_by: dict | None = None,
     ) -> dict:
         c = self.get_consultation(consultation_id)
         if c is None:
@@ -174,12 +193,15 @@ class OraclesMixin:
                 f"answer_summary is {_word_count(summary)} words; keep it under "
                 f"{ANSWER_SUMMARY_MAX_WORDS} — it is a summary, not the full answer."
             )
+        answered_by = answered_by or {}
         c.update(
             status="answered",
             answer=answer,
             answer_title=answer_title.strip(),
             answer_summary=summary,
             reject_reason=None,
+            answered_by=answered_by,
+            answered_model=(answered_by.get("model") or "").strip() or None,
             answered_at=_now(),
         )
         return c

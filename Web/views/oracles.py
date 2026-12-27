@@ -24,12 +24,15 @@ def oracles():
     oracle_list = sorted(project.oracles, key=lambda o: -int(o.get("registered_at") or 0))
     consultations = _sorted(project.consultations)
     counts = {s: sum(1 for c in consultations if c.get("status") == s) for s in ("pending", "answered", "rejected")}
+    # Every model each oracle has answered with so far (registered model first).
+    oracle_models = {o["id"]: project.oracle_models_used(o["id"]) for o in oracle_list}
     return render_template(
         "oracles.html",
         section="oracles",
         oracles=oracle_list,
         consultations=consultations,
         counts=counts,
+        oracle_models=oracle_models,
         **_common_ctx(),
     )
 
@@ -88,6 +91,7 @@ def answer_consultation(consultation_id):
     f = request.form
     return _act(lambda p: p.answer_consultation(
         consultation_id, f.get("answer", ""), f.get("answer_title", ""), f.get("answer_summary", ""),
+        answered_by=OPERATOR_ORACLE_TAG,
     ), anchor=f"consultation-{consultation_id}")
 
 

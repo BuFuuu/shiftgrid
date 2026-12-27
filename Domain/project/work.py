@@ -187,6 +187,71 @@ class WorkMixin:
             ))
         return out
 
+    def live_activity(self) -> dict[str, list[dict]]:
+        """Where an agent or oracle is working right now, grouped by the nav
+        section it shows under. Each worker is {alias, model, what}. Driven by
+        real claims: a 'focused' status (the claim that precedes work) and
+        pending consultations. It clears when the claim is released or the work
+        finishes. There are no activity timestamps, so an agent that focused
+        something and then went silent without releasing it still shows until the
+        claim is cleared."""
+        def worker(fb, what):
+            fb = fb or {}
+            return {
+                "alias": fb.get("alias") or fb.get("id") or "agent",
+                "model": (fb.get("model") or "").strip(),
+                "what": what,
+            }
+
+        out: dict[str, list[dict]] = {}
+
+        wf_steps = [
+            worker(st.get("focused_by"), "a workflow step")
+            for st in (self.workflow_steps or {}).values()
+            if (st or {}).get("status") == "focused" and st.get("focused_by")
+        ]
+        if wf_steps:
+            out["workflow"] = wf_steps
+
+        checks = [
+            worker(((item.get("results") or {}).get("_global") or {}).get("focused_by"),
+                   item.get("title") or "a check")
+            for item in self.focused_global_checks()
+        ]
+        if checks:
+            out["checklist"] = checks
+
+        eps = [
+            worker(ep.get("focused_by"), ep.get("name") or "an endpoint")
+            for ep in self.focused_endpoints()
+        ]
+        if eps:
+            out["endpoints"] = eps
+
+        dds: list[dict] = []
+        for dd in self.active_deepdives():
+            if dd.get("reason_focused_by"):
+                dds.append(worker(dd["reason_focused_by"], f"reasoning · {dd.get('title', '')}"))
+            for intent in dd.get("intents", []):
+                if intent.get("status") == "focused" and intent.get("focused_by"):
+                    dds.append(worker(intent["focused_by"], intent.get("title") or dd.get("title", "")))
+        if dds:
+            out["deepdives"] = dds
+
+        pend = [
+            {
+                "alias": (c.get("asked_by") or {}).get("alias") or "agent",
+                "model": ((c.get("asked_by") or {}).get("model") or "").strip(),
+                "what": f"awaiting {c.get('oracle_nickname', 'an oracle')}",
+            }
+            for c in self.consultations
+            if c.get("status") == "pending"
+        ]
+        if pend:
+            out["oracles"] = pend
+
+        return out
+
     def _open_deepdive_items(self, workflow: Workflow, agent_id: str | None) -> list[dict]:
         """Reason tasks (exclusive: one agent per deepdive) and open intents."""
         out = []

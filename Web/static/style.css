@@ -937,6 +937,78 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .sidebar nav a > svg,
 .sidebar nav a > span { position: relative; z-index: 1; }
 .sidebar nav a > svg { flex: 0 0 auto; }
+
+/* Live-activity mark: a small glowing AI-agent icon, pushed to the right edge
+   of the link, shown only while an agent or oracle is working under that
+   section. The link's identity texture stays visible; the mark only clears a
+   soft spot right under itself (a radial fade of the link fill) so the icon
+   reads cleanly without wiping the pattern. Details are on hover (a small card
+   per agent). A count badge appears when more than one agent is at work. */
+.nav-live {
+  position: relative;
+  z-index: 2;
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ok);
+  cursor: help;
+  padding: 2px;
+  border-radius: 50%;
+  /* Clear only the spot beneath the icon, fading back into the texture. */
+  background: radial-gradient(closest-side,
+              var(--panel) 62%, color-mix(in srgb, var(--panel) 55%, transparent) 86%, transparent);
+}
+/* Beat `.sidebar nav a svg` (which tints nav icons toward the link's identity
+   color) so the live mark always reads in the green "working" color. */
+.sidebar nav a .nav-live svg {
+  display: block;
+  color: var(--ok);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ok) 75%, transparent));
+  animation: navLivePulse 1.7s ease-in-out infinite;
+}
+/* Count badge for several agents on one page. */
+.nav-live-count {
+  position: absolute;
+  top: -5px; right: -6px;
+  min-width: 14px; height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--ok);
+  color: var(--bg);
+  font-size: 9px; font-weight: 700; line-height: 14px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px var(--panel);
+}
+@keyframes navLivePulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .nav-live svg { animation: none; opacity: 0.95; } }
+
+/* Hover popover: one small card per working agent, rendered by live.js into the
+   shared rich tooltip (data-cards). Falls back to the plain text tooltip. */
+.rich-tooltip.has-cards { padding: 9px 10px; max-width: 280px; }
+.nav-pop-title {
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--muted);
+  margin: 0 0 7px;
+}
+.nav-pop-card {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ok) 7%, var(--panel));
+}
+.nav-pop-card + .nav-pop-card { margin-top: 6px; }
+.nav-pop-card svg { flex: 0 0 auto; color: var(--ok); margin-top: 1px;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ok) 60%, transparent)); }
+.nav-pop-alias { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.nav-pop-meta { font-size: 11px; color: var(--muted); margin-top: 1px; }
+.nav-pop-meta code {
+  font-size: 10.5px; color: var(--text);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  padding: 0 4px; border-radius: 4px;
+}
 /* Each link has an identity color exposed via --link-icon. Icons show it
    at rest, softened toward --muted so the column stays calm, and go to the
    full color on hover or when the link is the current page (.active). */
@@ -4684,6 +4756,63 @@ a.pill.evidence-artifact { font-style: italic; }
 .panel-help { display: inline-flex; align-items: center; color: var(--muted); cursor: help; }
 .panel-help svg { display: block; }
 .panel-help:hover, .panel-help:focus-visible { color: var(--ic-oracles); outline: none; }
+
+/* ---- Compact oracle strip (replaces the old registry panel, which read as
+   too heavy). Register is the floating button; each chip consults, shows the
+   models it has answered with, and deregisters on hover. Full props on hover. */
+.oracle-strip { margin-bottom: 18px; }
+.oracle-strip-head { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; }
+.oracle-strip-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+.oracle-strip-empty { margin: 0; }
+.oracle-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.oracle-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 8px 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-2);
+  cursor: help;
+  transition: border-color 0.15s ease;
+}
+.oracle-chip:hover { border-color: color-mix(in srgb, var(--ic-oracles) 55%, var(--border)); }
+.oracle-chip-eye { color: var(--ic-oracles); display: inline-flex; flex: 0 0 auto; }
+.oracle-chip-ident { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+.oracle-chip-name { font-weight: 600; font-size: 13px; }
+.oracle-chip-models { display: inline-flex; align-items: baseline; gap: 3px; flex-wrap: wrap; }
+.oracle-chip-models code { font-size: 11.5px; color: var(--muted); background: transparent; padding: 0; }
+.oracle-chip-join { color: var(--border-2); font-size: 11px; }
+.oracle-sg-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: var(--muted); }
+.oracle-sg-dot.oracle-sg-none { background: var(--bad); }
+.oracle-sg-dot.oracle-sg-low { background: var(--warn); }
+.oracle-sg-dot.oracle-sg-moderate { background: var(--muted); }
+.oracle-sg-dot.oracle-sg-high { background: var(--ok); }
+.oracle-chip-consult {
+  font-size: 11.5px; font-weight: 600; color: var(--ic-oracles);
+  background: color-mix(in srgb, var(--ic-oracles) 13%, transparent);
+  border: none; border-radius: 999px; padding: 3px 11px; cursor: pointer;
+}
+.oracle-chip-consult:hover { background: color-mix(in srgb, var(--ic-oracles) 24%, transparent); }
+.oracle-chip-del { display: inline-flex; margin: 0; }
+.oracle-chip-x {
+  border: none; background: transparent; color: var(--muted);
+  font-size: 17px; line-height: 1; cursor: pointer; padding: 0 2px;
+  border-radius: 4px; opacity: 0.5; transition: opacity 0.12s ease, color 0.12s ease;
+}
+.oracle-chip:hover .oracle-chip-x { opacity: 1; }
+.oracle-chip-x:hover { color: var(--bad); }
+
+/* Oracles own no row texture: the dot-grid is reserved for endpoints. The
+   theme-scoped selectors beat the light/dark dot-grid rules on specificity. */
+details.endpoint-card.consultation-card,
+:root[data-theme="light"] details.endpoint-card.consultation-card,
+:root[data-theme="dark"] details.endpoint-card.consultation-card {
+  background: var(--panel);
+  background-image: none !important;
+}
+
+/* Answering model, self-reported on the answer. */
+.cons-answered-model { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--muted); cursor: help; }
+.cons-answered-model code { font-size: 11px; color: var(--text); }
 
 /* Status filter tiles (3 instead of the endpoint page's 5). */
 .oracle-log-toolbar .endpoint-filter-stats { grid-template-columns: repeat(3, 1fr); }

@@ -42,10 +42,18 @@ _NO_ORACLE_MESSAGE = (
 
 def _summary(oracle: dict, consultations: list[dict]) -> OracleSummary:
     rel = [c for c in consultations if c["oracle_id"] == oracle["id"]]
+    models_used: list[str] = []
+    if (oracle.get("model") or "").strip():
+        models_used.append(oracle["model"].strip())
+    for c in rel:
+        m = (c.get("answered_model") or "").strip()
+        if m and m != "operator (web UI)" and m not in models_used:
+            models_used.append(m)
     return OracleSummary(
         id=oracle["id"],
         nickname=oracle["nickname"],
         model=oracle["model"],
+        models_used=models_used,
         capabilities=oracle.get("capabilities", ""),
         context_window=oracle.get("context_window", 0),
         token_speed=oracle.get("token_speed", "medium"),
@@ -239,7 +247,10 @@ def answer_consultation(
     fitting 3-10 word `answer_title`, and a short `answer_summary`."""
     p = service.current
     try:
-        c = p.answer_consultation(consultation_id, body.answer, body.answer_title, body.answer_summary)
+        c = p.answer_consultation(
+            consultation_id, body.answer, body.answer_title, body.answer_summary,
+            answered_by={"id": agent.id, "alias": agent.alias, "model": agent.model},
+        )
     except ValueError as e:
         raise HTTPException(status_code=404 if str(e).startswith("unknown") else 409, detail=str(e))
     service.save(p)

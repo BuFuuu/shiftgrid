@@ -78,41 +78,32 @@
   </div>
 </div>
 
-{# ================= Oracle registry ================= #}
-<section class="panel oracle-registry-panel">
-  <div class="panel-head"><span class="oracle-head-title"><h2>Registered oracles</h2>{{ panel_help("shiftGRID is just the platform — it works fine with zero oracles. An oracle registers itself over the API (POST /api/v1/oracles), or you can add one here. Agents that try to consult with none registered get a clear error.") }}</span></div>
+{# ================= Oracles (compact strip) ================= #}
+<section class="oracle-strip">
+  <div class="oracle-strip-head">
+    <span class="oracle-strip-title">Oracles{% if oracles %} <span class="muted small">{{ oracles | length }}</span>{% endif %}</span>
+    {{ panel_help("shiftGRID is just the platform — it works fine with zero oracles. An oracle registers itself over the API (POST /api/v1/oracles), or you add one with the Register oracle button. Agents that try to consult with none registered get a clear error.") }}
+  </div>
   {% if not oracles %}
-    <div class="findings-empty oracle-empty">
-      {{ oracle_eye(52, 0.5) }}
-      <h2>No oracle registered</h2>
-    </div>
+    <p class="oracle-strip-empty muted small">No oracle registered yet. Add one with <b>Register oracle</b>, or an agent registers itself over the API.</p>
   {% else %}
-  <div class="oracle-grid">
+  <div class="oracle-chips">
     {% for o in oracles %}
-    <div class="oracle-card" id="oracle-{{ o.id }}">
-      <div class="oracle-card-head">
-        <span class="oracle-card-eye">{{ oracle_eye(22, 1) }}</span>
-        <div class="oracle-card-ident">
-          <span class="oracle-nickname">{{ o.nickname }}</span>
-          <code class="oracle-model">{{ o.model }}</code>
-        </div>
-        <form method="post" action="{{ url_for('web.delete_oracle', oracle_id=o.id) }}" class="oracle-del-form">
-          <button class="icon-btn btn danger" type="submit" title="Deregister oracle" aria-label="Deregister oracle" onclick="return confirm('Deregister this oracle? Past consultations stay in the log.');">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-          </button>
-        </form>
-      </div>
-      {% if o.capabilities %}<p class="oracle-caps">{{ o.capabilities }}</p>{% endif %}
-      <div class="oracle-props">
-        <span class="oracle-prop" data-tooltip="Context window the oracle can take in one consultation"><b>ctx</b> {{ '{:,}'.format(o.context_window) if o.context_window else '?' }}</span>
-        <span class="oracle-prop" data-tooltip="How fast this oracle answers"><b>speed</b> {{ o.token_speed }}</span>
-        <span class="oracle-prop oracle-sg oracle-sg-{{ o.safeguard_level }}" data-tooltip="Cyber-safeguard level: higher refuses more sensitive questions"><b>safeguards</b> {{ o.safeguard_level }}</span>
-        <span class="oracle-prop" data-tooltip="Cost per token (0 = local / free)"><b>cost</b> {{ o.cost_per_token if o.cost_per_token else 'free' }}</span>
-      </div>
-      <div class="oracle-card-foot">
-        <span class="oracle-card-counts muted small">{{ o.id }} · {{ (consultations | selectattr('oracle_id', 'equalto', o.id) | list) | length }} asked</span>
-        <button type="button" class="btn small primary oracle-consult-btn" data-oracle-id="{{ o.id }}" data-oracle-name="{{ o.nickname }} ({{ o.model }})">Consult</button>
-      </div>
+    {% set models = oracle_models.get(o.id) or [o.model] %}
+    <div class="oracle-chip" id="oracle-{{ o.id }}" data-tooltip="# {{ o.nickname }} · {{ o.model }}
+{{ o.capabilities or 'No capability summary given.' }}
+ctx {{ '{:,}'.format(o.context_window) if o.context_window else '?' }} · speed {{ o.token_speed }} · safeguards {{ o.safeguard_level }} · cost {{ o.cost_per_token if o.cost_per_token else 'free' }}{% if models | length > 1 %}
+answered with: {{ models | join(', ') }}{% endif %}">
+      <span class="oracle-chip-eye">{{ oracle_eye(15, 1) }}</span>
+      <span class="oracle-chip-ident">
+        <span class="oracle-chip-name">{{ o.nickname }}</span>
+        <span class="oracle-chip-models">{% for m in models %}<code>{{ m }}</code>{% if not loop.last %}<span class="oracle-chip-join" aria-hidden="true">+</span>{% endif %}{% endfor %}</span>
+      </span>
+      <span class="oracle-sg-dot oracle-sg-{{ o.safeguard_level }}" title="safeguards: {{ o.safeguard_level }}" aria-label="safeguards {{ o.safeguard_level }}"></span>
+      <button type="button" class="oracle-chip-consult oracle-consult-btn" data-oracle-id="{{ o.id }}" data-oracle-name="{{ o.nickname }} ({{ o.model }})">Consult</button>
+      <form method="post" action="{{ url_for('web.delete_oracle', oracle_id=o.id) }}" class="oracle-chip-del">
+        <button class="oracle-chip-x" type="submit" aria-label="Deregister {{ o.nickname }}" onclick="return confirm('Deregister this oracle? Past consultations stay in the log.');">&times;</button>
+      </form>
     </div>
     {% endfor %}
   </div>
@@ -121,8 +112,8 @@
 
 {# ================= Consultation chronology ================= #}
 <section class="panel oracle-log-panel">
+  <div class="panel-head"><span class="oracle-head-title"><h2>Consultations</h2>{{ panel_help("When an agent (or you) consults an oracle, the prompt and its answer are logged here. Hover a prompt to see the answer's summary.") }}</span></div>
   <div class="checklist-toolbar oracle-log-toolbar" id="consultations">
-    <div class="oracle-log-head"><span class="oracle-head-title"><h2>Consultations</h2>{{ panel_help("When an agent (or you) consults an oracle, the prompt and its answer are logged here. Hover a prompt to see the answer's summary.") }}</span></div>
     <div class="check-filter-stats endpoint-filter-stats" aria-label="Filter by status">
       {% for s in ['pending', 'answered', 'rejected'] %}
         <div class="check-filter-stat f-{{ s }}" data-status="{{ s }}" role="button" tabindex="0" aria-pressed="false" title="Show only {{ s }} consultations">
@@ -169,7 +160,7 @@
           {% if c.status == 'answered' %}
             <dt>Answer</dt>
             <dd>
-              <div class="cons-answer-title">{{ c.answer_title }}</div>
+              <div class="cons-answer-title">{{ c.answer_title }}{% if c.answered_model and c.answered_model != 'operator (web UI)' %}<span class="cons-answered-model" data-tooltip="The model the oracle reported answering with (self-reported).">answered by <code>{{ c.answered_model }}</code></span>{% endif %}</div>
               <div class="cons-answer-summary"><span class="cons-tag">summary</span>{{ c.answer_summary }}</div>
               <div class="cons-answer-full">{{ c.answer }}</div>
             </dd>

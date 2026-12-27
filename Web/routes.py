@@ -183,6 +183,7 @@ def _common_ctx():
         "workflow_terminal": project.is_workflow_terminal(wf),
         "workflow_progress": project.workflow_progress(wf),
         "overall_progress": project.overall_progress(wf),
+        "live_activity": project.live_activity(),
     }
 
 

@@ -37,6 +37,11 @@ class OracleSummary(BaseModel):
     id: str
     nickname: str
     model: str
+    models_used: list[str] = Field(
+        default_factory=list,
+        description="Every distinct model this oracle has answered with, registered model first. "
+        "Self-reported by the answering agent, so a silent downgrade it is unaware of is not caught.",
+    )
     capabilities: str = ""
     context_window: int = 0
     token_speed: str = "medium"
@@ -94,6 +99,8 @@ class Consultation(BaseModel):
     answer_summary: str | None = None
     reject_reason: str | None = None
     asked_by: dict[str, Any] | None = None
+    answered_by: dict[str, Any] | None = None
+    answered_model: str | None = None
     asked_at: int = 0
     answered_at: int | None = None
     next: NextAction | None = None

@@ -238,13 +238,62 @@
       }).join('<br>');
     }
 
+    // A small AI-agent glyph, drawn into each hover card. Trusted constant
+    // (no user data), so innerHTML is safe here.
+    var AGENT_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="3.1" r="1.05" fill="currentColor" stroke="none"/><path d="M12 4.15v2.35"/><rect x="5.5" y="6.5" width="13" height="11" rx="3.4"/><circle cx="9.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/></svg>';
+    // Build one card per agent from a [{alias, model, what}] list. Every value
+    // is set with textContent, so nothing from the data can become markup.
+    function buildCards(list) {
+      var frag = document.createDocumentFragment();
+      var title = document.createElement('div');
+      title.className = 'nav-pop-title';
+      title.textContent = 'Working here now';
+      frag.appendChild(title);
+      list.forEach(function (w) {
+        var card = document.createElement('div');
+        card.className = 'nav-pop-card';
+        var icon = document.createElement('span');
+        icon.innerHTML = AGENT_SVG;
+        card.appendChild(icon.firstChild);
+        var body = document.createElement('div');
+        var alias = document.createElement('div');
+        alias.className = 'nav-pop-alias';
+        alias.textContent = w && w.alias ? String(w.alias) : 'agent';
+        body.appendChild(alias);
+        var meta = document.createElement('div');
+        meta.className = 'nav-pop-meta';
+        if (w && w.model) {
+          var code = document.createElement('code');
+          code.textContent = String(w.model);
+          meta.appendChild(code);
+          if (w.what) meta.appendChild(document.createTextNode(' · ' + String(w.what)));
+        } else {
+          meta.textContent = w && w.what ? String(w.what) : '';
+        }
+        if (meta.childNodes.length) body.appendChild(meta);
+        card.appendChild(body);
+        frag.appendChild(card);
+      });
+      return frag;
+    }
+
     var hideTimer = null;
     function show(el) {
+      var cardsAttr = el.getAttribute('data-cards');
       var text = el.getAttribute('data-tooltip');
-      if (!text) return;
+      if (!cardsAttr && !text) return;
       clearTimeout(hideTimer);
       tooltipVisible = true;
-      tip.innerHTML = formatTooltip(text);
+      var cards = null;
+      if (cardsAttr) { try { var p = JSON.parse(cardsAttr); if (p && p.length) cards = p; } catch (e) { cards = null; } }
+      if (cards) {
+        tip.innerHTML = '';
+        tip.appendChild(buildCards(cards));
+        tip.classList.add('has-cards');
+      } else {
+        tip.classList.remove('has-cards');
+        tip.innerHTML = formatTooltip(text);
+      }
       tip.style.left = '-9999px';
       tip.style.top = '0px';
       tip.setAttribute('data-visible', 'true');

@@ -21,6 +21,7 @@ from Web import web_bp
 from auth import (
     TOKEN_NOTICE, ApiAuth, AuthConfig, LocalOnly, OperatorAuth, is_local_host, listen_host, local_banner,
 )
+from start_message import start_message
 
 
 API_DESCRIPTION = """
@@ -323,7 +324,7 @@ def run(app: FastAPI) -> None:
             await asyncio.sleep(0.05)
         auth = getattr(app.state, "auth", None)
         banner = auth.console_banner(host) if auth is not None else local_banner(host)
-        print(banner, flush=True)
+        print(banner, start_message(host, web_port, api_port), sep="\n", flush=True)
 
     async def _serve():
         await asyncio.gather(*(s.serve() for s in servers), _note_bind_address())

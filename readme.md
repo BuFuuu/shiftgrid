@@ -24,7 +24,7 @@ pipx install git+https://github.com/BuFuuu/shiftgrid
 
 After start:
 1. create a project at localhost:8000
-2. point your agent(s) (claude, pi, ..) to it: "Do the work on the shiftGRID at http://localhost:8001/api/v1/help"
+2. point your agent(s) (claude, pi, ..) to it: "Do the work on the shiftGRID at http://localhost:8001/api/v1/help" (shiftGRID prints this line at start with the right address, ready to copy)
 
 **Optional:** for a quicker start your agent can use a ready-made skill: `shiftgrid-agent` (one agent plans and tests), or `shiftgrid-planner` with `shiftgrid-worker` (the planner never runs tools and starts one worker per item), all in the [`Skills/`](Skills) folder. Not required: pointing an agent at the API is enough.
 

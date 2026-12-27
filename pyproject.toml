@@ -37,7 +37,7 @@ Blog = "https://blog.shiftgrid.net/"
 shiftgrid = "app:main"
 
 [tool.setuptools]
-py-modules = ["app", "factory", "auth"]
+py-modules = ["app", "factory", "auth", "start_message"]
 packages = [
     "Api", "Api.routers",
     "Application",

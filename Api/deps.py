@@ -8,6 +8,7 @@ from Application import ProjectService
 
 import presence
 
+from .oracle_access import check_oracle_call, is_oracle
 from .roles import check_call, parse_role
 
 
@@ -77,10 +78,16 @@ def require_agent(
     agent = Agent(id=x_agent_id.strip(), alias=x_agent_alias.strip(), role=role,
                   model=(x_agent_model or "").strip() or None)
     service = get_service(request)
-    # Listing, creating and switching projects isn't work on the loaded one.
-    if service.is_loaded and service.current.agent_mode_set and not path.startswith("/api/v1/projects"):
-        _check_agent_mode(service.current, agent, request.method)
-    check_call(role, request.method, path)
+    if is_oracle(role):
+        # An oracle is not one of the project's pentesting agents: it skips the
+        # planner/worker split and the Agents-option check, and is instead closed
+        # to everything but its own oracle endpoints (deny-by-default).
+        check_oracle_call(service, agent, request.method, path, dict(request.path_params or {}))
+    else:
+        # Listing, creating and switching projects isn't work on the loaded one.
+        if service.is_loaded and service.current.agent_mode_set and not path.startswith("/api/v1/projects"):
+            _check_agent_mode(service.current, agent, request.method)
+        check_call(role, request.method, path)
     # Record live presence: who is active, where, from any authenticated call.
     # In-memory only (no disk write per request); drives the nav activity icons.
     presence.record(

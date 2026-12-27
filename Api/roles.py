@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from fastapi import HTTPException
 
+from .oracle_access import ORACLE_ROLE
 from .schemas import NextAction
 
 ROLES = ("planner", "worker")
@@ -76,19 +77,20 @@ _WHAT = {"planner": "planner work (planning and deciding)", "worker": "worker wo
 
 
 def parse_role(value: str | None) -> str | None:
-    """The role from the header: None (no header or empty) or one of ROLES.
+    """The role from the header: None (no header or empty), one of ROLES, or
+    'oracle' (a registering/answering oracle, scoped in Api.oracle_access).
     Anything else is refused, so a typo never silently gives full rights."""
     role = (value or "").strip().lower()
     if not role:
         return None
-    if role not in ROLES:
+    if role not in ROLES and role != ORACLE_ROLE:
         raise HTTPException(
             status_code=400,
             detail={
                 "error": "unknown_role",
                 "message": (
-                    f"X-Agent-Role must be 'planner' or 'worker' (or left out for a "
-                    f"general agent); got {value.strip()!r}."
+                    f"X-Agent-Role must be 'planner', 'worker' or 'oracle' (or left out "
+                    f"for a general agent); got {value.strip()!r}."
                 ),
             },
         )

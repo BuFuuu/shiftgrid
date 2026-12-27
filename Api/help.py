@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from Domain import QUICK_MAX_INTENTS
 
+from .oracle_access import front_door_denied, is_oracle
 from .roles import ROLES, owner_of_call, parse_role
 
 ENDPOINTS_TOKEN = "{{ENDPOINTS}}"
@@ -344,6 +345,8 @@ def build_help_router(help_template: str = _DEFAULT_TEMPLATE) -> APIRouter:
         """Front door for agents. Always start here. With X-Agent-Role, the
         endpoint listing shows only the calls your role may make."""
         role = parse_role(x_agent_role)
+        if is_oracle(role):
+            raise front_door_denied()
         body = _token_notice(request) + _settings_section(request.app.state) + help_template
         if ENDPOINTS_TOKEN in body:
             listing = _endpoint_listing(request.app.openapi, role)
@@ -367,10 +370,12 @@ def build_help_router(help_template: str = _DEFAULT_TEMPLATE) -> APIRouter:
         )
 
     @router.get("/agent-id", response_model=AgentIdResponse)
-    def api_agent_id(request: Request) -> AgentIdResponse:
+    def api_agent_id(request: Request, x_agent_role: str | None = Header(default=None)) -> AgentIdResponse:
         """Mint a new 5-char agent id and explain how to persist and send it.
         One of the two endpoints (with /help) that need no identity headers
         and, off localhost, no token."""
+        if is_oracle(parse_role(x_agent_role)):
+            raise front_door_denied()
         return AgentIdResponse(
             agent_id=uuid.uuid4().hex[:5],
             help=_token_notice(request) + _AGENT_ID_HELP,

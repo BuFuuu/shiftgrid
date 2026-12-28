@@ -6,17 +6,6 @@
   "checklist": "internal_network_infrastructure",
   "phases": [
     {
-      "id": "scope_definition",
-      "icon": "<circle cx=\"12\" cy=\"12\" r=\"8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M12 1v4M12 19v4M1 12h4M19 12h4\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/>",
-      "name": "Scope, Context & Credentials",
-      "description": "The operator adds what is already known before the engagement starts: scope, context and credentials. Only the operator can advance this phase.",
-      "human_advance": true,
-      "steps": [
-        {"check": "set_boundaries", "title": "Set the Boundaries", "description": "Record the in-scope internal ranges, VLANs/CIDRs and hostnames, plus everything explicitly out of scope (OT/ICS, specific critical servers, destructive tests, no-poisoning hosts, allowed scan intensity, testing windows). Endpoints here are services, i.e. IP+port, not URLs. Record the assumed attacker position (connected LAN drop, VPN, assumed-breach host).", "examples": "Scope: 10.10.0.0/16 (corp LAN), domain CORP.LOCAL\nOut of scope: 10.10.99.0/24 (OT), no LLMNR poisoning on prod VLAN, no DoS"},
-        {"check": "supply_information", "title": "Supply Context & Credentials", "description": "Add what the client told you: the attacker model (anonymous LAN vs standard domain user), the domain name and DCs if known, critical systems, and any supplied credentials. A standard domain user account changes what enumeration is possible -- note whether one was provided.", "examples": "Context: assumed-breach from a standard domain user.\nCreds: CORP\\\\testuser supplied; DCs at 10.10.1.10-11."}
-      ]
-    },
-    {
       "id": "reachability",
       "icon": "<path d=\"M5 12.5a10 10 0 0 1 14 0M8 16a6 6 0 0 1 8 0\" stroke=\"currentColor\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/><circle cx=\"12\" cy=\"19\" r=\"1.5\" fill=\"currentColor\"/>",
       "name": "Reachability",

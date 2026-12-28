@@ -13,7 +13,8 @@ it when it fits.
 
 You test in your own environment with your own tools. shiftGRID keeps what the
 project knows, so another agent or the human operator can take over at any point.
-The operator owns the scope (`GET /project/info`): never leave it.
+The operator owns the scope: read it first (`GET /project/info`) and never leave it. If
+it is empty, stop and ask the operator.
 
 **All paths in this guide start with `/api/v1`.** Full spec: `/openapi.json`.
 Optional ready-made skills: https://github.com/BuFuuu/shiftgrid/tree/main/Skills

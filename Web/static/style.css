@@ -2965,7 +2965,6 @@ table.list tr.status-row-not_applicable td:first-child { border-left: 3px solid 
 }
 .stage-marker .stage-num { font-size: 13px; font-weight: 700; }
 .stage-marker .stage-icon { display: inline-flex; margin-top: -2px; opacity: 0.85; }
-.stage-card[data-phase="scope_definition"] .stage-marker { color: #a78bfa; }
 .stage-card[data-phase="reachability"] .stage-marker    { color: #38bdf8; }
 .stage-card[data-phase="initial_recon"] .stage-marker   { color: #22d3ee; }
 .stage-card[data-phase="recon"] .stage-marker           { color: #14b8a6; }

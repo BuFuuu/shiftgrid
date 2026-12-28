@@ -6,17 +6,6 @@
   "checklist": "external_network_infrastructure",
   "phases": [
     {
-      "id": "scope_definition",
-      "icon": "<circle cx=\"12\" cy=\"12\" r=\"8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M12 1v4M12 19v4M1 12h4M19 12h4\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/>",
-      "name": "Scope, Context & Credentials",
-      "description": "The operator adds what is already known before the engagement starts: scope, context and credentials. Only the operator can advance this phase.",
-      "human_advance": true,
-      "steps": [
-        {"check": "set_boundaries", "title": "Set the Boundaries", "description": "Record the in-scope IP ranges, CIDRs and hostnames, plus everything explicitly out of scope (third-party/shared hosting, production data, destructive tests, allowed scan intensity, rate limits, testing windows). Endpoints here are services, i.e. IP+port, not URLs. Later steps treat this as the hard limit.", "examples": "Scope: 203.0.113.0/24, mail.example.com, vpn.example.com\nOut of scope: 203.0.113.10 (shared host), no DoS, scan <= 100 pkt/s"},
-        {"check": "supply_information", "title": "Supply Context & Credentials", "description": "Add what the client told you: what the perimeter is for, which systems are business-critical, known management interfaces, maintenance windows, and any test credentials for exposed services (VPN, portals, mail). Missing credentials limit authenticated checks later on.", "examples": "Context: internet perimeter of an SME; VPN gateway + mail + a marketing site.\nCreds: one test VPN account, one webmail account."}
-      ]
-    },
-    {
       "id": "reachability",
       "icon": "<path d=\"M5 12.5a10 10 0 0 1 14 0M8 16a6 6 0 0 1 8 0\" stroke=\"currentColor\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/><circle cx=\"12\" cy=\"19\" r=\"1.5\" fill=\"currentColor\"/>",
       "name": "Reachability",

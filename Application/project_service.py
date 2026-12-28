@@ -246,9 +246,18 @@ class ProjectService:
         if self._project is not None:
             raise RuntimeError("a project is already loaded; restart to switch")
         folder = self._translate(folder_path).expanduser().resolve()
+        return self._load(folder)
+
+    def _load(self, folder: Path) -> Project:
+        """Make the project in `folder` the loaded one."""
         project = self._repo.load(folder)
-        if project.workflow_id not in self.workflows:
+        wf = self.workflows.get(project.workflow_id)
+        if wf is None:
             raise ValueError(f"project references unknown workflow: {project.workflow_id}")
+        if wf.phase(project.current_phase) is None:
+            # The project stands in a phase its workflow no longer has (the old
+            # opening scope phase): go on with the first one.
+            project.data["current_phase"] = wf.phases[0]["id"]
         self._project = project
         self._record_recent(project)
         return project

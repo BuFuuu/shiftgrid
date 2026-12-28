@@ -225,12 +225,7 @@ class ManagedProjectService(ProjectService):
     def switch(self, folder_path: str | Path) -> "Project":
         folder = self._translate(folder_path).expanduser().resolve()
         self._register_project_defs(folder)
-        project = self._repo.load(folder)
-        if project.workflow_id not in self.workflows:
-            raise ValueError(f"project references unknown workflow: {project.workflow_id}")
-        self._project = project
-        self._record_recent(project)
-        return project
+        return self._load(folder)
 
     def delete(self, folder_path: str | Path) -> bool:
         folder = self._translate(folder_path).expanduser().resolve()

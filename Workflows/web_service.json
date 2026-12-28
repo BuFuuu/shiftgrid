@@ -5,18 +5,6 @@
   "checklist": "web_service",
   "phases": [
     {
-      "id": "scope_definition",
-      "icon": "<circle cx=\"12\" cy=\"12\" r=\"8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M12 1v4M12 19v4M1 12h4M19 12h4\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/>",
-      "name": "Scope, Context & Credentials",
-      "description": "The operator adds what is already known before the engagement starts: API boundaries, environments, allowed methods, auth material, roles, rate-limit constraints, test accounts and forbidden destructive operations. Only the operator can advance this phase.",
-      "human_advance": true,
-      "steps": [
-        {"check": "set_api_boundaries", "title": "Set the API Boundaries", "description": "Record the in-scope base URLs, environments (prod/staging), API versions and allowed HTTP methods, plus everything explicitly out of scope (third-party integrations, production data, destructive operations, rate limits, testing windows). Later steps treat this as the hard limit.", "examples": "Scope: api.example.com/v2 (staging), partner-api.example.com\nOut of scope: billing.example.com (third-party processor), no bulk-delete testing, max 10 req/s"},
-        {"check": "record_api_context", "title": "Record API Context", "description": "Add what the client told you: what the API does, who consumes it (mobile app, partner integration, internal service), what the main resources and business flows are, and any known weak spots.", "examples": "Context: REST API backing a B2B invoicing SaaS; consumers are the web app and a public partner integration\nKnown weak spot: legacy /v1 endpoints still reachable alongside /v2"},
-        {"check": "record_roles_and_tokens", "title": "Supply Roles & Tokens", "description": "Add the test credentials or tokens for every role, plus how auth works (API key, OAuth, session cookie, mTLS). Missing credentials limit the authenticated testing later on.", "examples": "Roles: anonymous, user, partner, admin -- one token each\nAuth: Bearer JWT via /auth/token, 1h expiry, refresh token supported"}
-      ]
-    },
-    {
       "id": "reachability",
       "icon": "<path d=\"M5 12.5a10 10 0 0 1 14 0M8 16a6 6 0 0 1 8 0\" stroke=\"currentColor\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/><circle cx=\"12\" cy=\"19\" r=\"1.5\" fill=\"currentColor\"/>",
       "name": "Reachability & Authentication",

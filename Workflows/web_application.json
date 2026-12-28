@@ -6,17 +6,6 @@
   "checklist": "web_application",
   "phases": [
     {
-      "id": "scope_definition",
-      "icon": "<circle cx=\"12\" cy=\"12\" r=\"8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M12 1v4M12 19v4M1 12h4M19 12h4\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/>",
-      "name": "Scope, Context & Credentials",
-      "description": "The operator adds what is already known before the engagement starts: scope, context and credentials. Only the operator can advance this phase.",
-      "human_advance": true,
-      "steps": [
-        {"check": "set_boundaries", "title": "Set the Boundaries", "description": "Record the in-scope hosts, ports and paths, plus everything that is explicitly out of scope (third-party services, production data, destructive tests, rate limits, testing windows). Later steps treat this as the hard limit.", "examples": "Scope: app.example.com, api.example.com\nOut of scope: sso.example.com (third party), no DoS, max 10 req/s"},
-        {"check": "supply_information", "title": "Supply Context & Credentials", "description": "Add what the client told you: what the application does, who uses it, which roles exist, known weak spots and the test credentials for every role. Missing credentials limit the authenticated testing later on.", "examples": "Roles: user, manager, admin -- one test account each\nContext: B2B invoicing portal, tenants must never see each other's data"}
-      ]
-    },
-    {
       "id": "reachability",
       "icon": "<path d=\"M5 12.5a10 10 0 0 1 14 0M8 16a6 6 0 0 1 8 0\" stroke=\"currentColor\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/><circle cx=\"12\" cy=\"19\" r=\"1.5\" fill=\"currentColor\"/>",
       "name": "Reachability & Authentication",

@@ -308,7 +308,18 @@ def run(app: FastAPI) -> None:
     Isolation is the port split, so launch with `python app.py`, not
     `uvicorn app:app` (which binds only the UI port and exposes no API)."""
     import asyncio
+    import contextlib
+    import signal
     import uvicorn
+
+    class _Server(uvicorn.Server):
+        """Leaves signals to run(): uvicorn's own handling is made for one server
+        per process. With two, Ctrl+C reaches only one of them and ends in a
+        traceback."""
+
+        @contextlib.contextmanager
+        def capture_signals(self):
+            yield
 
     # Local only by default. Any other address turns on the password/token
     # gate built in create_app() (Server/auth.py).
@@ -317,9 +328,14 @@ def run(app: FastAPI) -> None:
     api_port = _api_port()
     log_config = _quiet_log_config()
     servers = [
-        uvicorn.Server(uvicorn.Config(app, host=host, port=web_port, log_config=log_config)),
-        uvicorn.Server(uvicorn.Config(app.state.api_app, host=host, port=api_port, log_config=log_config)),
+        _Server(uvicorn.Config(a, host=host, port=port, log_config=log_config, timeout_graceful_shutdown=5))
+        for a, port in ((app, web_port), (app.state.api_app, api_port))
     ]
+
+    def _stop(*_):
+        # Both finish the requests they are on, for 5 seconds at most (see above).
+        for s in servers:
+            s.should_exit = True
 
     async def _print_start_message():
         # Only once both servers are up, so it never announces a failed start.
@@ -346,8 +362,13 @@ def run(app: FastAPI) -> None:
     async def _serve():
         await asyncio.gather(*(_serve_one(s) for s in servers), _print_start_message())
 
+    # Set before asyncio.run(), which otherwise puts its own Ctrl+C handling in
+    # place. SIGBREAK is Ctrl+Break on Windows.
+    for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), _stop)
     asyncio.run(_serve())
     if failed:
         raise SystemExit("\n  shiftGRID did not start. If a port is in use, another shiftGRID may "
                          "still be running;\n  stop it or pick other ports with --port and --api-port.\n")
-
+    print("\n  shiftGRID stopped.\n", flush=True)

@@ -52,8 +52,8 @@ from .._common import (
 )
 
 
-# Status values that count as "the agent actually tested this check". A check on
-# an endpoint needs its command_log for these. When `notes_required=True`, a
+# Status values that count as "the agent actually tested this check". Every check
+# needs its command_log for these. When `notes_required=True`, a
 # global check needs a notes diff for them; failing or not-applicable doesn't (no
 # new knowledge), and an endpoint's checks don't (finishing the endpoint does).
 _TESTED_STATUSES = ("passed", "warning", "vulnerable")
@@ -325,38 +325,34 @@ def put_check_status(
     write claims a pending global check (or the endpoint of a per-endpoint
     check) for you — refused only if you already hold another one. Per-endpoint
     checks cannot take `focused` directly; they are claimed via their endpoint.
-    Per-endpoint results passed|warning|vulnerable must carry `command_log`:
-    the commands you ran for THIS check, after the previous check on this
-    endpoint was recorded. When the project has `notes_required=True`, a global
+    Results passed|warning|vulnerable must carry `command_log`: the commands that
+    answer THIS check. On an endpoint they must have run after the previous check
+    on it was recorded; on a global check, a scan or recon command that answers
+    several checks may be logged on each. When the project has `notes_required=True`, a global
     check's passed|warning|vulnerable must also carry `notes_old_string` +
     `notes_new_string`, or `no_new_notes=true`. An endpoint's checks need no diff.
     `vulnerable` also needs a `deepdive_decision`: `start` true or false, and why."""
     p = service.current
     try:
-        p.get_check(check_id)
+        p._require_endpoint_id_match(p.get_check(check_id), body.endpoint_id)
     except ValueError as e:
         raise _domain_error(e)
-    if body.command_log and not body.endpoint_id:
-        raise HTTPException(
-            status_code=400,
-            detail="command_log on this call is for per-endpoint checks; a global check's commands go in its observations and raw captures",
-        )
     command_log = []
-    if body.endpoint_id and body.status in _TESTED_STATUSES:
+    if body.status in _TESTED_STATUSES:
         if not target_commands([e.model_dump() for e in body.command_log]):
             raise HTTPException(
                 status_code=409,
                 detail={
                     "error": "command_log_required",
                     "message": (
-                        f"a per-endpoint '{body.status}' result needs proof: send `command_log` with every "
+                        f"a '{body.status}' result needs proof: send `command_log` with every "
                         "command you ran against the target for THIS check, each with the UTC time you ran it "
                         "(`date -u +%Y-%m-%dT%H:%M:%S.%3NZ`)."
                     ),
                     "fix": {
                         "example_body": {
                             "status": body.status,
-                            "endpoint_id": body.endpoint_id,
+                            **({"endpoint_id": body.endpoint_id} if body.endpoint_id else {}),
                             "observations": "what you tested and what you saw",
                             "command_log": [{"ts": "2026-11-11T14:03:22.481Z", "title": "Probe login for SQL injection",
                                              "command": "sqlmap -u 'https://host/login' --data 'u=a&p=b' --batch"}],
@@ -366,9 +362,9 @@ def put_check_status(
             )
     if body.command_log:
         try:
-            command_log = p.validate_endpoint_check_log(
-                body.endpoint_id, [e.model_dump(exclude_none=True) for e in body.command_log]
-            )
+            entries = [e.model_dump(exclude_none=True) for e in body.command_log]
+            command_log = (p.validate_endpoint_check_log(body.endpoint_id, entries) if body.endpoint_id
+                           else p.validate_global_check_log(check_id, entries))
         except ValueError as e:
             raise HTTPException(status_code=400, detail={"error": "command_log_rejected", "message": str(e)})
     _require_deepdive_decision(p, check_id, body)
@@ -381,6 +377,17 @@ def put_check_status(
     # RunAgainError — persist that reset (and the inline notes diff) before the
     # global handler turns it into the 'looped' response.
     decision = body.deepdive_decision if body.status in ("vulnerable", "warning") else None
+
+    # Read before the update: a result may move the run meter on.
+    run = None if body.endpoint_id else p.check_runs_completed(check_id) + 1
+
+    def keep_log():
+        if not command_log:
+            return
+        if body.endpoint_id:
+            p.record_endpoint_check_log(check_id, body.endpoint_id, command_log, agent=agent.tag())
+        else:
+            p.record_global_check_log(check_id, command_log, run, agent=agent.tag())
 
     def keep_decision():
         if decision:
@@ -399,11 +406,11 @@ def put_check_status(
                 raise HTTPException(status_code=status_code, detail=msg)
     except RunAgainError:
         keep_decision()
+        keep_log()
         service.save(p)
         raise
     keep_decision()
-    if command_log:
-        p.record_endpoint_check_log(check_id, body.endpoint_id, command_log, agent=agent.tag())
+    keep_log()
     service.save(p)
     wf = service.workflow_for(p)
     if body.endpoint_id:

@@ -701,10 +701,11 @@ class UpdateCheckStatusRequest(NotesEditFields):
     command_log: list["CommandLogEntry"] = Field(
         default_factory=list,
         description=(
-            "Per-endpoint checks only: every command you executed for THIS check on THIS endpoint. "
-            "Required for passed|warning|vulnerable. Each `ts` must fall after the previous check "
-            "on this endpoint was recorded (or after its checks were adjusted) — commands run for "
-            "another check do not count. Scripts go inline as `source` (no sha256 upload here)."
+            "Every command you executed for THIS check. Required for passed|warning|vulnerable. "
+            "With endpoint_id, each `ts` must fall after the previous check on this endpoint was "
+            "recorded (or after its checks were adjusted) — commands run for another check do not "
+            "count. On a global check, a scan or recon command that answers several checks may be "
+            "logged on each, with the time it really ran; another run needs new commands. Scripts go inline as `source` (no sha256 upload here)."
         ),
     )
     deepdive_decision: DeepdiveDecision | None = Field(

@@ -80,14 +80,16 @@ They have their own phase but can be worked any time.
 1. `GET /checklist/next` gives you a pending one with its details.
 2. `PUT /check/{check_id}/status` with `{"status": "focused"}`.
 3. Test it, attach raw captures.
-4. Same `PUT` with the result and `observations`:
+4. Same `PUT` with the result, `observations` and `command_log`:
    - **passed**: tested, target is fine
    - **vulnerable**: confirmed weakness. Needs a `deepdive_decision`, see Deepdives
    - **warning**: suspicious, unconfirmed
    - **failed**: could not run
    - **not applicable**: doesn't apply (say why)
 
-   No `command_log` here: keep the commands for the step's log.
+   `passed`, `warning` and `vulnerable` need the commands. If one scan or recon
+   command answers several checks, log it on each with the time it really ran.
+   Another run of the check needs new commands.
 
 ## Endpoints
 

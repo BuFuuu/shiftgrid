@@ -3,8 +3,8 @@
 Two sources, merged by time:
 - the requests it made (Application/activity.py), turned into sentences with a link to the
   item. shiftGRID records these itself, so they are complete;
-- the commands it reported in a `command_log` with a finished step, endpoint
-  check or deepdive fact. Those come with the result, so not while it still works,
+- the commands it reported in a `command_log` with a finished step, check
+  or deepdive fact. Those come with the result, so not while it still works,
   and only as far as the agent reported them."""
 
 import re
@@ -217,7 +217,10 @@ def _commands(project, items: _Items) -> list[dict]:
         logs.append((state.get("command_log"), {"phase_id": phase_id, "step_id": step_id}, "workflow"))
     for check in project.checklist:
         for endpoint_id, result in (check.get("results") or {}).items():
-            logs.append((result.get("command_log"), {"check_id": check["id"], "endpoint_id": endpoint_id}, "endpoints"))
+            if endpoint_id == "_global":
+                logs.append((result.get("command_log"), {"check_id": check["id"]}, "checklist"))
+            else:
+                logs.append((result.get("command_log"), {"check_id": check["id"], "endpoint_id": endpoint_id}, "endpoints"))
     for dd in project.deepdives:
         for fact in dd.get("facts") or []:
             # The entries of a fact don't name the agent; the fact does.

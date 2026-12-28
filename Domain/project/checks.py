@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from ._shared import *  # noqa: F401,F403
+from .endpoints import CHECK_LOG_SKEW_SECONDS
 
 
 class ChecksMixin:
@@ -208,6 +211,48 @@ class ChecksMixin:
         item = self._get_check(check_id)
         key = endpoint_id if item.get("scope") == "per_endpoint" else "_global"
         return ((item.get("results") or {}).get(key) or {}).get("observations", "")
+
+    def validate_global_check_log(self, check_id: str, entries: list[dict]) -> list[dict]:
+        """Validate the command log sent with a global check's result. Same entry
+        rules as a workflow step's log, scripts inline as `source`. One scan often
+        answers several global checks, and recon output may be reused, so commands
+        may predate the focus and be logged on more than one check. They only have
+        to be newer than the newest one already logged on THIS check, so another run
+        can't send the previous run's commands again. Writes nothing."""
+        item = self._get_check(check_id)
+        for i, e in enumerate(entries or []):
+            if (e.get("script") or {}).get("sha256"):
+                raise ValueError(
+                    f"command_log[{i}].script: checks take the script inline as `source`, "
+                    "not by sha256 (script uploads belong to workflow steps)"
+                )
+        log = self.validate_command_log(entries)
+        logged = ((item.get("results") or {}).get("_global") or {}).get("command_log") or []
+        newest = max((x["ts"] for x in logged), default="")    # same UTC format, so text order is time order
+        now = _now()
+        for e in log:
+            ts = datetime.fromisoformat(e["ts"].replace("Z", "+00:00")).timestamp()
+            if e["ts"] <= newest:
+                raise ValueError(
+                    f"command_log entry '{e['title']}' ran at {e['ts']}, but this check already has commands up to "
+                    f"{newest} from an earlier result. Test it again now and log only the new commands."
+                )
+            if ts > now + CHECK_LOG_SKEW_SECONDS:
+                raise ValueError(
+                    f"command_log entry '{e['title']}' has ts {e['ts']}, which is in the future. "
+                    "Record the real UTC time when you run each command."
+                )
+        return log
+
+    def record_global_check_log(
+        self, check_id: str, entries: list[dict], run: int, agent: dict | None = None,
+    ) -> None:
+        """Append validated entries to a global check's command log. The log is
+        history: it survives re-runs, and each entry records its run and agent."""
+        r = self._get_or_init_result(self._get_check(check_id), None)
+        log = r.setdefault("command_log", [])
+        log.extend({**e, "run": run, "agent": agent} for e in entries)
+        log.sort(key=lambda x: x.get("ts") or "")
 
     def add_check_evidence(
         self,

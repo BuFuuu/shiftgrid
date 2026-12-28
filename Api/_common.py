@@ -503,11 +503,13 @@ def _held_check_next(project, agent) -> NextAction | None:
             action="record_check_result", method="PUT", path=f"/api/v1/check/{item['id']}/status",
             why=(
                 f"you hold check '{item.get('title', item['id'])}': test it, then record its result here "
-                "('pending' releases it). Log each target command with its UTC time as you run it; the step needs them."
+                "('pending' releases it). Send `command_log`: every command you ran against the target for it, "
+                "with the UTC time you ran it."
             ),
             example_body={
                 "status": "passed",
                 "observations": "what you tested and what you saw",
+                "command_log": [dict(_COMMAND_LOG_EXAMPLE)],
                 **(_inline_notes_example(project) if project.notes_required else {}),
             },
         )
@@ -536,7 +538,7 @@ def next_step_to_action(next_step, project, workflow) -> NextAction:
             )
         return NextAction(
             action="work_next_check", method="GET", path="/api/v1/checklist/next",
-            why=f"{next_step.remaining} global-scope check(s) remain; focus one, then record its result status + observations (which settles it)",
+            why=f"{next_step.remaining} global-scope check(s) remain; focus one, then record its result status + observations + command_log (which settles it)",
         )
     if next_step.kind == "test_endpoints":
         # An endpoint can only be focused once it is in a feature group. When no

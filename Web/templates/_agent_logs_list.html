@@ -1,0 +1,59 @@
+{# The agent log itself: who, filters and the entries. Swapped in place by agent_logs.html. #}
+{% macro here(agent_id, what, count=none) -%}
+{{ url_for('web.agent_logs', agent=agent_id or none, show=what if what != 'actions' else none, limit=count) }}
+{%- endmacro %}
+<div class="log" data-v="{{ version }}">
+  {% if agents %}
+  <nav class="log-agents" aria-label="Agents">
+    <a class="log-agent{% if agent is none %} is-on{% endif %}" href="{{ here(none, show) }}"{% if agent is none %} aria-current="true"{% endif %}><b>All agents</b></a>
+    {% for a in agents if a.id %}
+    <a class="log-agent{% if agent == a.id %} is-on{% endif %}" href="{{ here(a.id, show) }}"{% if agent == a.id %} aria-current="true"{% endif %}>
+      <b>{{ a.alias }}</b>
+      <span class="nav-pop-role" data-role="{{ a.role or 'general' }}">{{ a.role or 'general' }}</span>
+      {% if a.model %}<small>{{ a.model }}</small>{% endif %}
+      <small>{{ a.count }} action{{ '' if a.count == 1 else 's' }}</small>
+    </a>
+    {% endfor %}
+  </nav>
+  <div class="dd-seg log-show" role="group" aria-label="Show">
+    {% for key, label in show_options.items() %}
+    <a class="dd-seg-btn{% if show == key %} is-on{% endif %}" href="{{ here(agent, key) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if nothing_recorded and agents %}
+  <p class="muted small">Actions are recorded from now on. Earlier work shows only the commands agents reported.</p>
+  {% endif %}
+
+  {% for d in days %}
+  <h2 class="log-day">{{ d.day }}</h2>
+  <ol class="log-list">
+    {% for r in d.rows %}
+    <li class="log-row{% if r.read %} is-read{% endif %}" style="--group-ink: var(--ic-{{ r.section }}, var(--accent))">
+      <time>{{ r.time }}</time>
+      {% if agent is none %}<a class="log-who" href="{{ here(r.agent.id, show) }}">{{ r.agent.alias or r.agent.id }}</a>{% endif %}
+      {% if r.kind == 'command' %}
+      <details class="log-what log-command" data-key="{{ r.ts }}-{{ r.agent.id }}-{{ r.title }}">
+        <summary>ran <code>{{ r.command.split('\n')[0] | truncate(110, True) }}</code></summary>
+        {% if r.title %}<p>{{ r.title }}</p>{% endif %}
+        <pre class="guide-code"><code>{{ r.command }}</code></pre>
+        {% if r.item %}<p class="muted small">For {% if r.item[1] %}<a href="{{ r.item[1] }}">{{ r.item[0] }}</a>{% else %}{{ r.item[0] }}{% endif %}</p>{% endif %}
+      </details>
+      {% else %}
+      <span class="log-what" title="{{ r.call }}">{{ r.before }}
+        {%- if r.plain %} <code>{{ r.plain }}</code>{% endif %}
+        {%- if r.item %}{% if r.item[1] %}<a href="{{ r.item[1] }}">{{ r.item[0] }}</a>{% else %}<b>{{ r.item[0] }}</b>{% endif %}{% endif %}{{ r.after }}
+        {%- if r.outcome %} <span class="log-outcome is-{{ r.outcome[0] }}">{% if r.outcome[0] != 'note' %}{{ r.outcome[0] }}: {% endif %}{{ r.outcome[1] }}</span>{% endif %}
+      </span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <div class="panel log-empty">
+    <p>{% if agents %}Nothing here with this filter.{% else %}No agent has worked on this project yet. Once one does, each of its actions shows up here by itself.{% endif %}</p>
+  </div>
+  {% endfor %}
+  {% if total > limit %}<p class="log-more"><a class="btn small" href="{{ here(agent, show, limit + page) }}">Show older ({{ total - limit }} more)</a></p>{% endif %}
+</div>

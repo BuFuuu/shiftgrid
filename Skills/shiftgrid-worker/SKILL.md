@@ -28,7 +28,8 @@ notes, observations or findings.
 1. **Identify yourself** as a subagent, as `GET /api/v1/agent-id` explains: your
    own `/tmp/.shiftgrid-agent-id-<uuid>` file, never `.shiftgrid-agent-id`. Send
    `X-Agent-Id`, `X-Agent-Alias` and **`X-Agent-Role: worker`** on every
-   request.
+   request, plus `X-Agent-Skills`: the skills you have loaded, comma-separated
+   (for example `shiftgrid-worker`).
 2. **Read the live guide**: `GET /api/v1/help` (with the role header it lists
    only your calls). It has the exact request shapes; follow it over this
    summary where they differ.
@@ -40,15 +41,16 @@ notes, observations or findings.
 
 1. `GET /api/v1/notes` for context, then read the item itself.
 2. **Focus it** with its `focus` call before you start.
-3. **Test** in your environment. Keep every command with its UTC timestamp and a
-   one-line why.
+3. **Test** in your environment. Keep every command you run against the target (not
+   your shiftGRID calls) with its UTC timestamp and a one-line why.
 4. **Record it in shiftGRID**, as the guide describes for the item's kind:
    observations, raw captures of real tool output, the `command_log`, the result
    status (which commits the item), and the notes diff when the project requires
    one. A deepdive intent ends with exactly one fact.
 5. **Findings**: raise one for every confirmed weakness, with evidence.
 6. **A lead worth following in depth?** Suggest a deepdive
-   (`POST /api/v1/deepdives/suggest`); the planner decides.
+   (`POST /api/v1/deepdives/suggest`); the planner decides. A check you set to
+   `vulnerable` needs that choice as `deepdive_decision`, yes or no, with the reason.
 
 If your item needs a decision you can't make (move an endpoint out of scope,
 reopen one, more runs), write it in the observations and leave it to the
@@ -56,8 +58,8 @@ planner.
 
 ## Oracles
 
-You may consult a registered **oracle** for help on your item — a second opinion,
-faster reasoning, or a fact you lack. `GET /api/v1/oracles` lists them; consult one
+Test on your own first. When that stalls, you may consult a registered **oracle** for
+help on your item: a second opinion or a fact you lack. `GET /api/v1/oracles` lists them; consult one
 with `POST /api/v1/oracle/{id}/consult` (one self-contained prompt plus a 3-10 word
 title), then poll `GET /api/v1/consultation/{id}` for the answer. No earlier context
 is carried over, so put everything into the prompt. It may reject. Send

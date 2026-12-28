@@ -338,11 +338,12 @@
         </label>
         <p class="muted small">Paste a workflow JSON and its checklist JSON to run this project on a
           bespoke workflow instead of the one selected above. Both are required together, are stored
-          inside the project folder, and each needs an <code>id</code> that doesn't clash with a built-in.</p>
+          inside the project folder, and each needs an <code>id</code> that doesn't clash with a built-in.
+          Every workflow phase also needs an <code>icon</code> (inner SVG markup, 24&times;24 viewBox).</p>
         <div class="np-row np-row-pair">
           <label>
             <span>Custom workflow JSON</span>
-            <textarea name="workflow_def" rows="7" spellcheck="false" placeholder='{"id": "my_flow", "name": "My Flow", "checklist": "my_checks", "phases": [ ... ]}'></textarea>
+            <textarea name="workflow_def" rows="7" spellcheck="false" placeholder='{"id": "my_flow", "name": "My Flow", "checklist": "my_checks", "phases": [{"id": "recon", "icon": "&lt;circle .../&gt;", ... }]}'></textarea>
           </label>
           <label>
             <span>Custom checklist JSON</span>

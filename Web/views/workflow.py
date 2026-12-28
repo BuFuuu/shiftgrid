@@ -1,6 +1,7 @@
 from flask import render_template, request, redirect, url_for, flash, send_file
 
 from Domain import PhaseIncompleteError, WorkflowOrderError, StepDisabledError, ObservationsTooLongError, FocusRequiredError
+from Domain.command_log import target_commands
 
 from ..routes import web_bp, service, require_loaded, _common_ctx, OPERATOR_AGENT
 
@@ -23,7 +24,10 @@ def workflow():
             step_access[f"{phase['id']}/{step_id}"] = project.workflow_step_access(wf, phase["id"], step_id)
     # Agent-recorded command logs per step, rendered by the "log" popup
     # (static/command-log.js). Only non-empty logs are shipped to the page.
-    step_logs = {k: st["command_log"] for k, st in step_states.items() if st.get("command_log")}
+    # Older logs may still hold calls to shiftGRID itself; those are not shown.
+    for st in step_states.values():
+        st["command_log"] = target_commands(st.get("command_log"))
+    step_logs = {k: st["command_log"] for k, st in step_states.items() if st["command_log"]}
     focused_global = project.focused_global_checks()
     # The "recently worked on" panel is meaningful only while the agent is in
     # the Work-on-Checklist phase. Once we've advanced past it, clear the list.

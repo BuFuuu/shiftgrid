@@ -48,6 +48,26 @@ def is_oracle(role: str | None) -> bool:
     return role == ORACLE_ROLE
 
 
+def is_registration(method: str, path: str) -> bool:
+    return (method.upper(), path) == ("POST", f"{_P}/oracles")
+
+
+def identity_required() -> HTTPException:
+    """400 for an oracle call without its identity headers. Points it at
+    registering, not at /agent-id, which it may not call."""
+    return HTTPException(
+        status_code=400,
+        detail={
+            "error": "agent_identity_required",
+            "message": (
+                "Send the X-Agent-Id and X-Agent-Alias you registered with on this request. "
+                "Not registered yet? POST /api/v1/oracles needs no id: the response gives "
+                "you one, as `agent_id` and `agent_alias`."
+            ),
+        },
+    )
+
+
 def front_door_denied() -> HTTPException:
     """403 for an oracle that reaches `/help` or `/agent-id`. Points it at the
     one call it needs (register), not at the help it may not read."""
@@ -58,7 +78,8 @@ def front_door_denied() -> HTTPException:
             "message": (
                 "You sent X-Agent-Role: oracle. An oracle works only through the oracle "
                 "endpoints and registers with POST /api/v1/oracles; the help and agent-id "
-                "front doors are not available to it. Register, then read your own inbox "
+                "front doors are not available to it. You need no id to register: the response "
+                "gives you one to send from then on. Register, then read your own inbox "
                 "and answer or reject the prompts waiting on you."
             ),
         },

@@ -1,6 +1,7 @@
 from flask import render_template, request, redirect, url_for, flash, send_file
 
 from Domain import ObservationsTooLongError
+from Domain.command_log import target_commands
 from Domain.project.deepdive import deepdive_summary, graph_layout
 
 from ..routes import web_bp, service, require_loaded, _common_ctx, OPERATOR_AGENT
@@ -45,8 +46,12 @@ def deepdives():
     for dd in _sorted(project.deepdives):
         items.append({"dd": dd, "summary": deepdive_summary(dd), "layout": graph_layout(dd), "data": _card_data(dd)})
         for fact in dd.get("facts", []):
-            if fact.get("command_log"):
-                command_logs[f"dd/{dd['id']}/{fact['id']}"] = fact["command_log"]
+            log = target_commands(fact.get("command_log"))
+            if log:
+                # A fact has one author, stored on the fact rather than per command.
+                command_logs[f"dd/{dd['id']}/{fact['id']}"] = [
+                    {**entry, "agent": fact.get("created_by")} for entry in log
+                ]
     endpoint_names = {e["id"]: e.get("name", e["id"]) for e in project.endpoints}
     return render_template(
         "deepdives.html",

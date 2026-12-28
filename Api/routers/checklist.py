@@ -2,19 +2,23 @@ from __future__ import annotations
 
 import copy
 import random
-from contextlib import nullcontext
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from Application import ProjectService
 from Domain import RunAgainError
+from Domain.command_log import target_commands
 
 from ..deps import require_loaded, require_agent, Agent
 from ..schemas import (
     ChecklistCategorySummary,
     ChecklistItem,
+    ChecklistItemDetail,
     ChecklistItemResult,
+    NextAction,
+    NoChecksLeft,
+    SavedCheck,
     CheckStatusUpdateResponse,
     ChecklistTitleEntry,
     CheckObservation,
@@ -31,25 +35,28 @@ from ..schemas import (
     SetRunsRequest,
     CheckRunsResponse,
 )
+from ..catalog import MOMENTS
+from ..hints import suggest
+from ..roles import next_for_role
 from .._common import (
-    _notes_gate,
-    _optional_notes_gate,
+    _notes_gate_if,
     _auto_focus_check,
     _domain_error,
     _endpoint_loop_next,
     _guard_observation_overwrite,
+    _held_check_next,
     _scope_item_results,
-    _update_notes_hint,
     _read_artifact_upload,
     _read_raw_capture_upload,
     next_step_to_action,
 )
 
 
-# Status values that count as "the agent actually tested this check". When
-# `notes_required=True`, only transitions to these statuses must carry a
-# notes edit — skipping / failing / not-applicable don't (no new knowledge).
-_CHECK_STATUS_REQUIRES_NOTES = ("passed", "warning", "vulnerable")
+# Status values that count as "the agent actually tested this check". A check on
+# an endpoint needs its command_log for these. When `notes_required=True`, a
+# global check needs a notes diff for them; failing or not-applicable doesn't (no
+# new knowledge), and an endpoint's checks don't (finishing the endpoint does).
+_TESTED_STATUSES = ("passed", "warning", "vulnerable")
 
 router = APIRouter()
 
@@ -139,9 +146,13 @@ def list_endpoint_check_observations(service: ProjectService = Depends(require_l
     return EndpointChecklistObservationsResponse(observations=out)
 
 
-@router.get("/checklist/next", response_model=ChecklistItem)
-def next_pending_global_check(service: ProjectService = Depends(require_loaded)):
-    """Return one random check with scope=global and status=pending — i.e. the next task for the tester."""
+@router.get("/checklist/next", response_model=ChecklistItemDetail | NoChecksLeft)
+def next_pending_global_check(
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Return one random check with scope=global and status=pending — i.e. the next task for the tester.
+    When none is left: a `message` saying so and `next`, the call that goes on from there."""
     p = service.current
     candidates = [
         item for item in p.active_checklist
@@ -149,7 +160,10 @@ def next_pending_global_check(service: ProjectService = Depends(require_loaded))
         and (item.get("results", {}) or {}).get("_global", {}).get("status", "pending") == "pending"
     ]
     if not candidates:
-        raise HTTPException(status_code=404, detail="no pending 'global' checks available")
+        wf = service.workflow_for(p)
+        ns = p.resolve_next_step(wf)
+        action = _held_check_next(p, agent) or next_for_role(agent.role, ns, next_step_to_action(ns, p, wf), wf)
+        return NoChecksLeft(next=action)
     return random.choice(candidates)
 
 
@@ -161,7 +175,8 @@ def filter_checklist(
     endpoint_id: str | None = Query(None, description="Restrict status match to this endpoint's result."),
     service: ProjectService = Depends(require_loaded),
 ):
-    """Filter the checklist by status / scope / category, mirroring the UI filter."""
+    """Filter the checklist by status / scope / category, mirroring the UI filter.
+    Leaves out each check's description and examples: GET /check/{check_id} has them."""
     p = service.current
     out = []
     for item in p.active_checklist:
@@ -185,7 +200,7 @@ def filter_checklist(
     return out
 
 
-@router.get("/check/{check_id}", response_model=ChecklistItem)
+@router.get("/check/{check_id}", response_model=ChecklistItemDetail)
 def get_check(
     check_id: str,
     endpoint_id: str | None = Query(
@@ -195,6 +210,7 @@ def get_check(
     ),
     service: ProjectService = Depends(require_loaded),
 ):
+    """One check in full, including the description and examples that say what to test."""
     p = service.current
     try:
         return _scope_item_results(p.get_check(check_id), endpoint_id)
@@ -202,7 +218,7 @@ def get_check(
         raise HTTPException(status_code=404, detail=str(e))
 
 
-@router.put("/check/{check_id}/observations", response_model=ChecklistItemResult)
+@router.put("/check/{check_id}/observations", response_model=SavedCheck, response_model_exclude_none=True)
 def put_check_observations(
     check_id: str,
     body: UpdateCheckObservationsRequest,
@@ -226,7 +242,7 @@ def put_check_observations(
     _auto_focus_check(p, check_id, body.endpoint_id, agent)
     r = p.set_check_observations(check_id, body.observations, endpoint_id=body.endpoint_id, agent=agent.tag())
     service.save(p)
-    return r
+    return SavedCheck(check_id=check_id, endpoint_id=body.endpoint_id, status=r["status"])
 
 
 @router.put("/check/{check_id}/runs", response_model=CheckRunsResponse)
@@ -246,6 +262,45 @@ def put_check_runs(
     return CheckRunsResponse(check_id=check_id, runs=p.check_runs(check_id))
 
 
+def _require_deepdive_decision(p, check_id: str, body) -> None:
+    """A weakness is recorded together with one decision: does it deserve a deepdive?
+    Asked here because this is the moment the agent knows enough to answer, and by
+    refusing because a reminder is easily passed over. Either answer is fine. Asked
+    once per result; the operator sees it on the check."""
+    if body.status != "vulnerable" or body.deepdive_decision or p.deepdive_decision(check_id, body.endpoint_id):
+        return
+    raise HTTPException(status_code=409, detail={
+        "error": "deepdive_decision_required",
+        "message": (
+            "Nothing is saved yet. Before you record this weakness, decide: is it still open how far it leads "
+            "(another account, admin rights, other users' data, another system)? Then a deepdive pays off: start=true. "
+            "Did you already prove how far it goes, does it stand alone, or does a deepdive cover it? Then start=false. "
+            "Send the same call again with `deepdive_decision` and your reason."
+        ),
+        "fix": {"example_body": {"status": "vulnerable", "...": "everything you just sent",
+                                 "deepdive_decision": {"start": True, "reason": "what is still open, or why not"}}},
+    })
+
+
+def _start_deepdive_next(check_id: str, endpoint_id: str | None, agent) -> NextAction:
+    """The call that follows a yes. The text names ids, never what an agent wrote."""
+    worker = agent.role == "worker"
+    example = {"title": "short name of the lead", "origin": f"check {check_id}: what you proved so far",
+               "goal": "what is still open and would show the real impact"}
+    if endpoint_id:
+        example["endpoint_ids"] = [endpoint_id]
+    if worker:
+        example["why"] = "what you saw that makes it worth it"
+    return NextAction(
+        action="suggest_deepdive" if worker else "start_deepdive", method="POST",
+        path="/api/v1/deepdives/suggest" if worker else "/api/v1/deepdives",
+        why="You decided that this weakness deserves a deepdive. " + (
+            "Suggest it to the planner, then go on." if worker else
+            "Start it now, while you have the details. GET /api/v1/workflow/now leads you back afterwards."),
+        example_body=example,
+    )
+
+
 def _guard_check_observations(p, check_id: str, endpoint_id: str | None, observations, base) -> None:
     if observations is None:
         return
@@ -258,7 +313,7 @@ def _guard_check_observations(p, check_id: str, endpoint_id: str | None, observa
     )
 
 
-@router.put("/check/{check_id}/status", response_model=CheckStatusUpdateResponse)
+@router.put("/check/{check_id}/status", response_model=CheckStatusUpdateResponse, response_model_exclude_none=True)
 def put_check_status(
     check_id: str,
     body: UpdateCheckStatusRequest,
@@ -272,9 +327,10 @@ def put_check_status(
     checks cannot take `focused` directly; they are claimed via their endpoint.
     Per-endpoint results passed|warning|vulnerable must carry `command_log`:
     the commands you ran for THIS check, after the previous check on this
-    endpoint was recorded. When the project has `notes_required=True` AND the
-    status is passed|warning|vulnerable, the body must also carry
-    `notes_old_string` + `notes_new_string`."""
+    endpoint was recorded. When the project has `notes_required=True`, a global
+    check's passed|warning|vulnerable must also carry `notes_old_string` +
+    `notes_new_string`, or `no_new_notes=true`. An endpoint's checks need no diff.
+    `vulnerable` also needs a `deepdive_decision`: `start` true or false, and why."""
     p = service.current
     try:
         p.get_check(check_id)
@@ -286,15 +342,15 @@ def put_check_status(
             detail="command_log on this call is for per-endpoint checks; a global check's commands go in its observations and raw captures",
         )
     command_log = []
-    if body.endpoint_id and body.status in _CHECK_STATUS_REQUIRES_NOTES:
-        if not body.command_log:
+    if body.endpoint_id and body.status in _TESTED_STATUSES:
+        if not target_commands([e.model_dump() for e in body.command_log]):
             raise HTTPException(
                 status_code=409,
                 detail={
                     "error": "command_log_required",
                     "message": (
                         f"a per-endpoint '{body.status}' result needs proof: send `command_log` with every "
-                        "command you ran for THIS check on THIS endpoint, each with the UTC time you ran it "
+                        "command you ran against the target for THIS check, each with the UTC time you ran it "
                         "(`date -u +%Y-%m-%dT%H:%M:%S.%3NZ`)."
                     ),
                     "fix": {
@@ -315,16 +371,23 @@ def put_check_status(
             )
         except ValueError as e:
             raise HTTPException(status_code=400, detail={"error": "command_log_rejected", "message": str(e)})
+    _require_deepdive_decision(p, check_id, body)
     _guard_check_observations(p, check_id, body.endpoint_id, body.observations, body.base_observations)
     if body.status not in ("pending", "focused"):
         _auto_focus_check(p, check_id, body.endpoint_id, agent)
-    gated = body.status in _CHECK_STATUS_REQUIRES_NOTES
+    needs_notes = body.status in _TESTED_STATUSES and not body.endpoint_id
     # A result status settles a global check (there is no separate finish); for a
     # multi-run check that still has runs left, update_check resets it and raises
     # RunAgainError — persist that reset (and the inline notes diff) before the
     # global handler turns it into the 'looped' response.
+    decision = body.deepdive_decision if body.status in ("vulnerable", "warning") else None
+
+    def keep_decision():
+        if decision:
+            p.set_deepdive_decision(check_id, body.endpoint_id, decision.start, decision.reason, agent.tag())
+
     try:
-        with _notes_gate(p, body.notes_old_string, body.notes_new_string) if gated else nullcontext():
+        with _notes_gate_if(p, needs_notes, body):
             try:
                 r = p.update_check(
                     check_id, status=body.status, observations=body.observations,
@@ -335,8 +398,10 @@ def put_check_status(
                 status_code = 400 if msg.startswith("bad status") else (404 if msg.startswith("unknown") else 409)
                 raise HTTPException(status_code=status_code, detail=msg)
     except RunAgainError:
+        keep_decision()
         service.save(p)
         raise
+    keep_decision()
     if command_log:
         p.record_endpoint_check_log(check_id, body.endpoint_id, command_log, agent=agent.tag())
     service.save(p)
@@ -345,9 +410,21 @@ def put_check_status(
         # Per-endpoint check: hand back the endpoint loop's next move.
         next_action = _endpoint_loop_next(p, wf, body.endpoint_id)
     else:
-        # Global check: recording a result settles it, so point at the next task.
-        next_action = next_step_to_action(p.resolve_next_step(wf), p, wf)
-    return CheckStatusUpdateResponse(**r, update_notes=_update_notes_hint(p), next=next_action)
+        # Global check: after a claim, point at recording its result. A result
+        # settles it (and 'pending' releases it), so then point at the next task.
+        next_action = _held_check_next(p, agent) or next_step_to_action(p.resolve_next_step(wf), p, wf)
+    if decision and decision.start:
+        next_action = _start_deepdive_next(check_id, body.endpoint_id, agent)
+    moment = f"check_{body.status}"
+    # The risk lives in the checklist definition, not in the project's copy of a check.
+    check = service.source_checklist(p).items.get(check_id)
+    suggestions = (suggest(moment, p, agent, body.endpoint_id or check_id, check=check)
+                   if moment in MOMENTS else [])
+    return CheckStatusUpdateResponse(
+        next=next_action, suggestions=suggestions,
+        check_id=check_id, endpoint_id=body.endpoint_id, status=r["status"],
+        observations=(r.get("observations") or None) if body.observations is None else None,
+    )
 
 
 @router.post(

@@ -54,6 +54,9 @@ def _validate_definition(workflow_def: dict, checklist_def: dict) -> tuple[dict,
         if not isinstance(ph, dict):
             raise ValueError(f"workflow phase #{i + 1} must be a JSON object")
         _nonempty_str(ph, "id", f"workflow phase #{i + 1}")
+        # Inner SVG markup for a 24x24 viewBox. Only checked at creation, so
+        # projects made before icons were required still open.
+        _nonempty_str(ph, "icon", f"workflow phase #{i + 1} ({ph['id']})")
 
     _nonempty_str(checklist_def, "id", "checklist definition")
     items = checklist_def.get("items")

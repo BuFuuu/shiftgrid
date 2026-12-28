@@ -13,12 +13,12 @@ an oracle itself. Zero oracles is fine — consulting then returns a clear error
 Off localhost these calls need the API token like every other API call."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 
 from Application import ProjectService
 from Domain.project.oracles import CONSULTATION_STATUSES
 
-from ..deps import Agent, require_agent, require_loaded
+from ..deps import Agent, record_presence, require_agent, require_loaded
 from ..oracle_schemas import (
     AnswerConsultationRequest,
     Consultation,
@@ -34,6 +34,9 @@ from ..schemas import DeleteResponse, NextAction
 
 router = APIRouter()
 
+_ASK_MESSAGE = (
+    "Test on your own first. Ask when one question is still open, and say what you tried and what came back."
+)
 _NO_ORACLE_MESSAGE = (
     "No oracle has registered at this shiftGRID. The platform works fine with zero "
     "oracles — there is just nothing to consult. An oracle registers with "
@@ -97,7 +100,7 @@ def list_oracles(service: ProjectService = Depends(require_loaded), agent: Agent
     `id`. Empty, with a message, when no oracle has registered."""
     p = service.current
     oracles = [_summary(o, p.consultations) for o in p.oracles]
-    return OraclesListResponse(oracles=oracles, message="" if oracles else _NO_ORACLE_MESSAGE)
+    return OraclesListResponse(oracles=oracles, message=_ASK_MESSAGE if oracles else _NO_ORACLE_MESSAGE)
 
 
 def _registration_next(oracle_id: str) -> list[NextAction]:
@@ -124,16 +127,25 @@ def _registration_next(oracle_id: str) -> list[NextAction]:
     ]
 
 
+def _alias_from(nickname: str) -> str:
+    """The nickname as an X-Agent-Alias: a header takes plain ASCII only."""
+    ascii_name = "".join(ch for ch in nickname if " " <= ch <= "~")
+    return " ".join(ascii_name.split()) or "oracle"
+
+
 @router.post("/oracles", response_model=OracleRegistration, status_code=201)
 def register_oracle(
     body: RegisterOracleRequest,
+    request: Request,
     service: ProjectService = Depends(require_loaded),
     agent: Agent = Depends(require_agent),
 ):
     """Register as an oracle so agents can consult you. Supply a nickname, your
     model, a capability summary and your properties. Returns your oracle id and,
-    since you cannot read /help, the exact calls you make next."""
+    since you cannot read /help, the exact calls you make next. An oracle needs no
+    X-Agent-Id to register: without one it gets one here, as `agent_id`."""
     p = service.current
+    agent.alias = agent.alias or _alias_from(body.nickname)
     try:
         oracle = p.register_oracle(
             body.nickname,
@@ -149,13 +161,18 @@ def register_oracle(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     service.save(p)
+    if agent.minted:
+        record_presence(service, agent, request.method, "/api/v1/oracles")
     summary = _summary(oracle, p.consultations)
     return OracleRegistration(
         **summary.model_dump(),
+        agent_id=agent.id,
+        agent_alias=agent.alias,
         note=(
-            f"Registered as oracle {oracle['id']}. Send X-Agent-Id, X-Agent-Alias and "
-            "X-Agent-Role: oracle on every request (off localhost, also "
-            "Authorization: Bearer <your oracle token>). Poll your inbox for prompts, "
+            f"Registered as oracle {oracle['id']}. From now on send these headers on every "
+            f"request: X-Agent-Id: {agent.id}, X-Agent-Alias: {agent.alias} and "
+            "X-Agent-Role: oracle (off localhost, also Authorization: Bearer <your oracle "
+            "token>). Keep the X-Agent-Id: your inbox opens only with it. Poll your inbox for prompts, "
             "answer or reject each, and deregister when you are done."
         ),
         next=_registration_next(oracle["id"]),

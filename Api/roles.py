@@ -30,6 +30,10 @@ from .schemas import NextAction
 
 ROLES = ("planner", "worker")
 
+# The operator's identity: on what they do in the Web UI, and on calls they run
+# from the API page (Execute).
+OPERATOR_AGENT = {"id": "13337", "alias": "op"}
+
 _P = "/api/v1"
 
 ROLE_OF_CALL: dict[tuple[str, str], str] = {

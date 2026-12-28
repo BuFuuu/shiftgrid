@@ -102,7 +102,7 @@
         {% set is_result = r.status in result_states %}
         <li class="step-row checklist-check-step {% if is_focused %}focused-check{% endif %}" data-check-id="{{ item.id }}">
           <div class="step-row-main">
-            <span class="step-agent-corner">{{ agent_tags(r.focused_by, r.done_by) }}</span>
+            <span class="step-agent-corner">{{ done_tag(r.done_by) }}</span>
             {# Zone 1 — identity: title (links to the full check on the checklist page) #}
             <div class="step-zone step-zone-identity">
               <a class="step-title checklist-check-title-link" href="{{ url_for('web.checklist') }}#check-{{ item.id }}" title="Open this check on the checklist page">{{ item.title }}</a>
@@ -135,7 +135,7 @@
                 <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-fsm-form">
                   <input type="hidden" name="return_to" value="workflow">
                   <input type="hidden" name="status" value="focused">
-                  <button type="submit" class="fsm-node s-focused{% if is_focused %} is-current{% endif %}"{% if is_focused %} disabled aria-current="step"{% endif %} data-tooltip="{% if is_result %}Re-focus to reopen and change the result{% else %}Claim and work this check{% endif %}"><span>focused</span></button>
+                  <button type="submit" class="fsm-node s-focused{% if is_focused %} is-current{% endif %}"{% if is_focused %} disabled aria-current="step"{% endif %} data-tooltip="{% if is_result %}Re-focus to reopen and change the result{% else %}Claim and work this check{% endif %}"><span>focused</span></button>{% if is_focused %}{{ focus_mark(r.focused_by) }}{% endif %}
                 </form>
                 <svg class="fsm-branch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h7M9 6.5v11M9 6.5h6M9 17.5h6"/></svg>
                 <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form fsm-result-form">
@@ -219,7 +219,7 @@
                 ('skipped', 'skipped', 's-skipped', can_complete, complete_hint),
               ] %}
               <div class="step-row-main">
-                <span class="step-agent-corner">{{ agent_tags(ss.focused_by, ss.done_by) }}</span>
+                <span class="step-agent-corner">{{ done_tag(ss.done_by) }}</span>
                 {# Zone 1 — identity: title, description, examples #}
                 <div class="step-zone step-zone-identity">
                   <strong class="step-title" title="{{ step.title or step_id | replace('_', ' ') | title }}">{{ step.title or step_id | replace('_', ' ') | title }}</strong>
@@ -271,7 +271,7 @@
                         <input type="hidden" name="phase_id" value="{{ phase.id }}">
                         <input type="hidden" name="step_id" value="{{ step_id }}">
                         <input type="hidden" name="status" value="{{ value }}">
-                        <button type="submit" class="fsm-node {{ cls }}{% if ss.status == value %} is-current{% endif %}" {% if ss.status == value or not enabled %}disabled{% endif %} data-tooltip="{{ title }}"{% if ss.status == value %} aria-current="step"{% endif %}><span>{{ label }}</span></button>
+                        <button type="submit" class="fsm-node {{ cls }}{% if ss.status == value %} is-current{% endif %}" {% if ss.status == value or not enabled %}disabled{% endif %} data-tooltip="{{ title }}"{% if ss.status == value %} aria-current="step"{% endif %}><span>{{ label }}</span></button>{% if value == 'focused' and ss.status == 'focused' %}{{ focus_mark(ss.focused_by) }}{% endif %}
                       </form>
                     {% endfor %}
                     {# fork into the two mutually-exclusive outcomes #}
@@ -355,15 +355,15 @@
           {% set ep_status = endpoint.status or 'todo' %}
           {% set ep_status_class = ep_status | replace('-', '_') %}
           {% set ep_obs = endpoint.observations or '' %}
-          <form method="post" action="{{ url_for('web.set_endpoint_status', endpoint_id=endpoint.id) }}" class="inline-form step-status-form">
+          <span class="focus-mark-host"><form method="post" action="{{ url_for('web.set_endpoint_status', endpoint_id=endpoint.id) }}" class="inline-form step-status-form">
             <input type="hidden" name="return_to" value="{{ return_to }}">
             <select name="status" aria-label="status" class="status status-{{ ep_status_class }} status-select" onchange="this.form.submit()">
               {% for s in ['todo','focused','tested','out-of-scope'] %}
                 <option value="{{ s }}" {% if ep_status == s %}selected{% endif %}>{{ s }}</option>
               {% endfor %}
             </select>
-          </form>
-          {{ agent_tags(endpoint.focused_by, endpoint.done_by) }}
+          </form>{% if ep_status == 'focused' %}{{ focus_mark(endpoint.focused_by) }}{% endif %}</span>
+          {{ done_tag(endpoint.done_by) }}
           <button type="button" class="step-notes-preview notes-toggle" aria-label="Edit observations" data-tooltip="{{ ep_obs or 'No observations yet - click to add' }}" data-empty="{{ 'true' if not ep_obs else 'false' }}" aria-expanded="false">
             <span class="step-notes-preview-text">{{ ep_obs if ep_obs else 'add observation' }}</span>
           </button>

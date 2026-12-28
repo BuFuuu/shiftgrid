@@ -71,7 +71,7 @@
 </section>
 {% else %}
 <div class="checklist-toolbar deepdives-toolbar">
-  <div class="check-filter-stats endpoint-filter-stats" aria-label="Filter by status">
+  <div class="check-filter-stats endpoint-filter-stats filter-texture-grid" aria-label="Filter by status">
     {% for s in ['suggested', 'active', 'complete', 'abandoned', 'dismissed'] %}
       <div class="check-filter-stat f-{{ s }}" data-status="{{ s }}" role="button" tabindex="0" aria-pressed="false" title="Show only {{ s }} deepdives">
         <div class="check-filter-stat-icon">{{ status_icon(s) }}</div>
@@ -100,7 +100,7 @@
       <div class="endpoint-summary-meta">
         <span class="pill dd-status-pill dd-status-pill-{{ dd.status }}">{{ dd.status }}</span>
         {% if sm.needs_reasoning and not sm.reason_focused_by %}<span class="pill dd-reason-pill" data-tooltip="New facts arrived since the last reasoning">needs reasoning</span>{% endif %}
-        {% if sm.reason_focused_by %}<span class="agent-tag agent-tag--focused" data-tooltip="Reasoning: {{ who(sm.reason_focused_by) }} (id {{ sm.reason_focused_by.id }})"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>{{ who(sm.reason_focused_by) }}</span>{% endif %}
+        {{ focus_mark(sm.reason_focused_by, 'Reasoning:', inline=True) }}
         {% if dd.status in ('complete', 'abandoned', 'dismissed') and dd.closed_at %}
           <span class="done-at-stamp" title="{{ dd.status | capitalize }}">
             <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
@@ -185,7 +185,7 @@
                   <span class="dd-node-head">
                     <span class="dd-node-id">{{ it.id }}</span>
                     <span class="dd-node-kind">{{ 'bootstrap' if it.kind == 'bootstrap' else 'intent' }}</span>
-                    {% if it.status == 'focused' %}<span class="agent-tag agent-tag--focused">{{ who(it.focused_by) }}</span>{% elif it.status in ('open', 'dropped') %}<span class="dd-node-flag">{{ it.status }}</span>{% endif %}
+                    {% if it.status == 'focused' %}{{ focus_mark(it.focused_by, inline=True) }}{% elif it.status in ('open', 'dropped') %}<span class="dd-node-flag">{{ it.status }}</span>{% endif %}
                   </span>
                   <span class="dd-node-text">{{ it.title }}</span>
                 </div>
@@ -197,8 +197,9 @@
                     <span class="dd-node-id">{{ it.id }}</span>
                     <span class="dd-node-kind">fact</span>
                     {% if it.replaced_by %}<span class="dd-node-flag">replaced by {{ it.replaced_by }}</span>{% elif proof %}<span class="dd-node-flag">proof</span>{% endif %}
-                    {% if it.command_log %}
-                      <button type="button" class="step-log-btn dd-log-btn" data-log-key="dd/{{ dd.id }}/{{ it.id }}" data-step-title="{{ it.id }} · {{ dd.title }}" data-empty="false" aria-label="Show command log" title="{{ it.command_log | length }} command{{ '' if it.command_log | length == 1 else 's' }} run for this fact">log<span class="step-log-count">{{ it.command_log | length }}</span></button>
+                    {% set fact_log = step_logs.get('dd/' ~ dd.id ~ '/' ~ it.id) %}
+                    {% if fact_log %}
+                      <button type="button" class="step-log-btn dd-log-btn" data-log-key="dd/{{ dd.id }}/{{ it.id }}" data-step-title="{{ it.id }} · {{ dd.title }}" data-empty="false" aria-label="Show command log" title="{{ fact_log | length }} command{{ '' if fact_log | length == 1 else 's' }} run for this fact">log<span class="step-log-count">{{ fact_log | length }}</span></button>
                     {% endif %}
                     {% for ev in it.evidence or [] %}
                       <a class="dd-ev-btn{% if (ev.source_type or '') == 'artifact' %} evidence-artifact{% endif %}" href="{{ url_for('web.download_deepdive_fact_evidence', deepdive_id=dd.id, fact_id=it.id, evidence_id=ev.id) }}" title="{{ ev.name }} ({{ ev.size }} bytes){% if (ev.source_type or '') == 'artifact' %} — authored, not a capture{% else %} — captured evidence{% endif %}" aria-label="Download {{ ev.name }}" download onclick="event.stopPropagation();">

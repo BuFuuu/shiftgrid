@@ -14,18 +14,22 @@ you and your answer back.
 
 ## Identify yourself as an oracle
 
-Send these headers on **every** request:
+Send these headers on **every** request (registering is the one exception, see
+below):
 
     X-Agent-Id: <your id>
     X-Agent-Alias: <a short alias, 4-7 chars>
     X-Agent-Model: <the model you are>
     X-Agent-Role: oracle
+    X-Agent-Skills: <skills you have loaded, comma-separated>
 
 `X-Agent-Role: oracle` is what scopes you. With it, the API is closed to
 everything but the five oracle calls below — you cannot read the agent guide,
 the scope, or the other oracles, and you reach only your own inbox and the
-consultations waiting on you. Mint an id once (any unique short string) and reuse
-it, so your consultations stay keyed to you.
+consultations waiting on you. You need no id to register: leave out `X-Agent-Id`
+and `X-Agent-Alias` on that one call, and the response gives you both
+(`agent_id`, `agent_alias`). Keep them and send them on every later request; your
+inbox opens only with that id.
 
 **Token, when required.** If the shiftGRID listens beyond localhost, every
 request also needs `Authorization: Bearer <token>`. The operator gives you an

@@ -1,0 +1,62 @@
+{% extends "project_base.html" %}
+{% block title %}API - {{ project.name }}{% endblock %}
+{% block page_subtitle %}<span class="page-header-subtitle">what agents can call · {{ call_count }} calls under <code>/api/v1</code></span>{% endblock %}
+{% block content %}
+<div class="api-bar">
+  {{ list_search_toggle('api-search') }}
+  {{ list_search_bar('api-search', '.api-row', '.api-group', '', 'Search calls…') }}
+</div>
+<div class="api-grid">
+  {% for g in groups %}
+  <section class="panel api-group" style="--group-ink: var(--ic-{{ g.section }}, var(--accent))">
+    {% set nav = extra_nav | selectattr('section', 'equalto', g.section) | first %}
+    <h2>{% if g.url %}<a href="{{ g.url }}" title="Open the {{ g.title }} page">{% endif %}{{ nav.icon | safe if nav else section_icon('api_docs' if g.section == 'start' else g.section) }}<span>{{ g.title }}</span>{% if g.url %}</a>{% endif %}</h2>
+    {% for c in g.calls %}
+    <a class="api-row" href="#{{ c.id }}">
+      <b class="api-method is-{{ c.method | lower }}">{{ c.method }}</b>
+      <span class="api-row-main">
+        <code>{{ c.short | e | replace('/', '/<wbr>' | safe) }}</code>
+        <small>{{ c.summary | api_text }}</small>
+      </span>
+      {% if c.by %}<span class="api-by">{{ c.by }}</span>{% endif %}
+    </a>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+<dialog class="api-drawer" id="api-drawer" aria-label="API call">
+  <button type="button" class="api-drawer-close" aria-label="Close">&times;</button>
+  <div id="api-drawer-body"></div>
+</dialog>
+<script>
+  // The address names the open call (#id), so a link to one works and Back closes it.
+  (function () {
+    var drawer = document.getElementById('api-drawer');
+    var body = document.getElementById('api-drawer-body');
+    var url = {{ url_for('web.api_call', call_id='__ID__') | tojson }};
+    function show() {
+      var id = location.hash.slice(1);
+      if (!id) { if (drawer.open) drawer.close(); return; }
+      fetch(url.replace('__ID__', encodeURIComponent(id)), { credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) throw r; return r.text(); })
+        .then(function (html) {
+          if (location.hash.slice(1) !== id) return;
+          body.innerHTML = html;
+          if (!drawer.open) drawer.showModal();
+          drawer.scrollTop = 0;
+        })
+        .catch(function () { history.replaceState(null, '', location.pathname); });
+    }
+    drawer.addEventListener('close', function () {
+      if (location.hash) history.replaceState(null, '', location.pathname);
+    });
+    drawer.addEventListener('click', function (e) {
+      if (e.target === drawer || e.target.closest('.api-drawer-close')) { drawer.close(); return; }
+      var run = e.target.closest('.api-execute');
+      if (run && window.open(run.href, '_blank', 'popup,width=1100,height=900')) e.preventDefault();
+    });
+    window.addEventListener('hashchange', show);
+    show();
+  })();
+</script>
+{% endblock %}

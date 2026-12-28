@@ -1,5 +1,5 @@
-"""Console lines printed at start: where to reach shiftGRID, and the one-line
-message that puts an agent to work on it.
+"""The console output at start: where to reach shiftGRID, the web UI password,
+and the one-line messages that put an agent or an oracle to work on it.
 
 Uvicorn only names the address it is bound to, and 0.0.0.0 is nothing another
 system can open. reachable_addresses() finds this machine's own addresses.
@@ -7,9 +7,11 @@ system can open. reachable_addresses() finds this machine's own addresses.
 from __future__ import annotations
 
 import ipaddress
+import os
 import socket
+import sys
 
-from auth import is_local_host
+from auth import AuthConfig, is_local_host
 
 _ANY_HOSTS = {"", "0.0.0.0", "::"}
 
@@ -63,18 +65,68 @@ def _url(address: str, port: int) -> str:
     return f"http://{f'[{address}]' if ':' in address else address}:{port}"
 
 
-def start_message(host: str, web_port: int, api_port: int) -> str:
-    bold, reset = "\033[1m", "\033[0m"
+def _style(code: str, text: str) -> str:
+    """`text` in an ANSI style, or plain when the output is not a terminal
+    (piped to a file) or NO_COLOR is set."""
+    if os.environ.get("NO_COLOR") or not sys.stdout.isatty():
+        return text
+    return f"\033[{code}m{text}\033[0m"
+
+
+def bold(text: str) -> str:
+    return _style("1", text)
+
+
+def dim(text: str) -> str:
+    return _style("2", text)
+
+
+def warn(text: str) -> str:
+    return _style("33", text)
+
+
+def _access_note(host: str, auth: AuthConfig | None) -> str:
+    """One line on who can connect."""
+    if not is_local_host(host):
+        return warn(f"Listening on {host}, open to the network. Traffic is plain HTTP: "
+                    "use a trusted network.")
+    if auth is not None:
+        return dim("Only this machine can connect. Password and tokens required (--require-auth).")
+    return dim("Only this machine can connect. No password or token needed.")
+
+
+def start_message(host: str, web_port: int, api_port: int, auth: AuthConfig | None = None) -> str:
+    """Everything the operator needs after a start. Each secret appears exactly
+    once: the password under the web UI address, each token inside the message
+    to paste. Those messages are un-indented and alone on their line, with the
+    token last, so a triple click copies them cleanly."""
     address, *_others = reachable_addresses(host)
-    api = _url(address, api_port)
-    # Each copyable message is un-indented and alone on its line.
+    api = _url(address, api_port) + "/api/v1"
+    agent = f"Do the work on the shiftGRID at {api}/help"
+    oracle = f"Answer consultations as an oracle on the shiftGRID: register at {api}/oracles"
+    if auth is None:
+        oracle += " and send this header with every request: X-Agent-Role: oracle"
+    else:
+        agent += f" and send this header with every request: Authorization: Bearer {auth.api_token}"
+        oracle += (" and send these headers with every request: X-Agent-Role: oracle"
+                   f" and Authorization: Bearer {auth.oracle_token}")
+
     lines = [
-        f"  Open the web UI:  {bold}{_url(address, web_port)}{reset}",
+        f"  {_access_note(host, auth)}",
         "",
-        "  For an AGENT that runs the test:",
-        f"{bold}Do the work on the shiftGRID at {api}/api/v1/help{reset}",
+        f"  Open the web UI:  {bold(_url(address, web_port))}",
+    ]
+    if auth is not None:
+        lines.append(f"  Password:         {bold(auth.password)}")
+    lines += [
         "",
-        "  For an ORACLE that answers consultations:",
-        f"{bold}Answer consultations as an oracle on the shiftGRID: register at {api}/api/v1/oracles and send header X-Agent-Role: oracle{reset}",
+        f"  {bold('AGENT')}  {dim('runs the test, paste this to it:')}",
+        agent,
+        "",
+        f"  {bold('ORACLE (optional)')}  {dim('only if you want one: answers consultations, paste this to it:')}",
+        oracle,
+        "",
+        f"  {dim('Press Ctrl+C to stop.')}",
+        "",
     ]
     return "\n".join(lines)

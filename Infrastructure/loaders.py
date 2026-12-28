@@ -12,6 +12,17 @@ from Domain import Workflow, Checklist
 WORKFLOW_ALIASES: list[dict] = []
 
 
+def _require_phase_icons(data: dict, path: Path) -> None:
+    """Every phase must carry an icon (inner SVG markup for a 24x24 viewBox)."""
+    missing = [
+        ph.get("id", f"#{i + 1}")
+        for i, ph in enumerate(data["phases"])
+        if not isinstance(ph.get("icon"), str) or not ph["icon"].strip()
+    ]
+    if missing:
+        raise ValueError(f"{path}: workflow phase(s) without an 'icon': {', '.join(missing)}")
+
+
 def load_workflows(folder: Path) -> dict[str, Workflow]:
     result = {}
     preferred_order = {"web_application": 0, "web_service": 1, "external_network_infrastructure": 2, "internal_network_infrastructure": 3}
@@ -22,6 +33,7 @@ def load_workflows(folder: Path) -> dict[str, Workflow]:
     for path in paths:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
+        _require_phase_icons(data, path)
         wf = Workflow(data)
         result[wf.id] = wf
 

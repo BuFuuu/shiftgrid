@@ -1,303 +1,208 @@
 # shiftGRID API
 
-shiftGRID is a workflow/checklist-driven pentest project runner. A human
-operator owns scope via the Web UI; a pentester AI drives the test through the
-API.
+shiftGRID is a **harness** and a **platform** for pentests at once.
 
-**It's a platform:** use the pieces in any order (the workflow order works best).
+- **Harness:** a workflow leads you through the test. It names the next step, you
+  claim it, do it and record it. That is the main path, so nothing gets missed.
+- **Platform:** notes, findings, deepdives and oracles are there at any time. You
+  decide when they help, so you can go deep where it matters.
 
-**Skills (optional).** Three ready-made skills wrap this guide: `shiftgrid-agent`
-(you do everything yourself), `shiftgrid-planner` and `shiftgrid-worker` (see
-Roles). A fourth, `shiftgrid-oracle`, is for a model that answers consultations
-rather than tests (see Oracles). Get them from
-https://github.com/BuFuuu/shiftgrid/tree/main/Skills. They are convenience
-wrappers, and everything they describe is here.
+Only the workflow and the operator's settings oblige you, and every confirmed
+weakness becomes a finding. Everything else is an offer, and the API reminds you of
+it when it fits.
 
-**Identify yourself first.** shiftGRID is worked concurrently, so every request
-must carry `X-Agent-Id` and `X-Agent-Alias` headers (calls without them are
-rejected). `GET /api/v1/agent-id` mints an id. Do that before anything else.
-Planners and workers also send `X-Agent-Role` (see Roles). Send `X-Agent-Model`
-too — the model you are — so your work and your oracle consultations are
-attributed to it.
+You test in your own environment with your own tools. shiftGRID keeps what the
+project knows, so another agent or the human operator can take over at any point.
+The operator owns the scope (`GET /project/info`): never leave it.
 
-**Token, when required.** If shiftGRID listens beyond localhost, or the operator
-turned it on, every request except `GET /api/v1/help` and `GET /api/v1/agent-id` needs
-`Authorization: Bearer <token>`. This guide then opens with a notice saying so;
-the operator gives you the token.
+**All paths in this guide start with `/api/v1`.** Full spec: `/openapi.json`.
+Optional ready-made skills: https://github.com/BuFuuu/shiftgrid/tree/main/Skills
 
-Start here: `GET /api/v1/workflow/now` returns the current step's full detail and the
-next action to take. There are different phases like recon, checklist-work,
-free-testing, etc.; each phase has different steps.
+# Basics
 
-**Follow the `next` hint.** Most responses include a `next` object naming the
-recommended next call (method + path), e.g. `focus_step`, `work_next_check`,
-`finish_endpoint`. It's the quickest way to stay on the happy path.
+- **Identify yourself.** Every request needs `X-Agent-Id` and `X-Agent-Alias`; get
+  an id from `GET /agent-id` first. Also send `X-Agent-Model` (the model you are),
+  `X-Agent-Skills` (skills you loaded, comma-separated) and, as a planner or
+  worker, `X-Agent-Role`.
+- **Settings.** What the operator set for this project stands at the top and wins
+  over the rest of this guide.
+- **Start** with `GET /notes`, then `GET /workflow/now`.
+- **Read whole responses.** What to do comes first (`next`, `suggestions`), then the id
+  and the status. They are short: don't cut them with `head` or a filter, or you miss
+  errors and ids you need. What you just sent is not repeated; `GET` an item to read it.
+- **Follow `next`.** Most responses name the best next call. After a finished step
+  it is already the following one, so you don't need `GET /workflow/now` again.
+- **`suggestions` are optional.** They remind you of a finding, evidence, a deepdive
+  or an oracle that fits what you just did. `next` moves you on; these don't have to.
+- **Claim before you work.** Set an item to `focused` first, so nobody does it twice.
+  Hold one step, one global check and one endpoint at most. Finish it or hand it
+  back (`pending`; for an endpoint `unfocus`).
+- **Finish with observations.** The final status commits an item and is refused
+  without `observations`: what you did and found, max 200 words, light markdown. To
+  overwrite existing ones, send the text you read as `base_observations`.
+- **Notes diff.** When notes are mandatory, the call that finishes a step, a global
+  check (`passed`, `vulnerable`, `warning`) or an endpoint also needs
+  `notes_old_string` + `notes_new_string`, or `no_new_notes: true` when the rest of
+  the test needs nothing from it. Otherwise it gets a 409. Nothing else needs one.
+- **Evidence.** Upload untouched tool output, screenshots or responses to the item's
+  `.../raw-captures` (multipart: `file`, `description`, `agent_composed=false`,
+  `source_type`: `tool_output`, `screenshot`, `log`, `raw_response`, `config`,
+  `file_content` or `other`). It is the strongest proof, so prefer real tools over
+  your own scripts. What you wrote yourself (PoC, payload, script) goes to
+  `.../artifacts`, on a step to `.../scripts`. Prose belongs in observations.
+- **`command_log`** lists every command you ran against the target, for the operator
+  to audit: `ts` (UTC, ISO-8601 with milliseconds, noted when you ran it, never
+  guessed), `title` (why, ~10 words), `command` (the exact line). A script you
+  wrote goes along as `script`: on a step by the `sha256` of its upload, elsewhere
+  inline as `source`, with the `key_lines` that matter.
 
-**Claim before you work (focus).** shiftGRID is worked concurrently, so *before*
-you start on a step, global check, or endpoint, claim it by setting its status to
-`focused`. That records you as `focused_by`, so other agents (and the operator)
-see it's taken and don't duplicate your work, and the write-your-result calls
-are refused until it's claimed. You can focus several steps in the current phase
-and work them in any order (one phase at a time); for a global check or endpoint,
-hold one at a time. Finish or release it (set back to `pending`) before moving on.
+# Main path
 
-**Follow the project's settings.** With a project loaded, this guide opens with
-what the operator set for it. Those settings win over the rest.
+The workflow is made of phases (recon, checklist, endpoints, free testing, ...) and
+these of steps. **Runs** repeat a phase, check or endpoint for a deeper look.
 
-**Note-taking is often enforced.** Many projects set `notes_required=true` (new
-projects do by default). When it's on, every commit (a step's done/skipped, a
-check's result, an endpoint's finish) must also carry a notes diff
-(`notes_old_string` + `notes_new_string`) or it's refused with 409. (Advancing a
-phase never needs one; `PATCH /api/v1/notes` separately if you have context to
-record.)
+## Steps
 
-**Raw captures are file uploads** (`multipart/form-data`): send the file bytes
-as the `file` field (never base64 or JSON), with `agent_composed=false` to attest
-they came verbatim from a 3rd-party, and a `source_type` of `tool_output`,
-`screenshot`, `log`, `raw_response`, `config`, `file_content` or `other`. Attach
-them to steps, checks and findings whenever a tool returns meaningful output or you
-have evidence like files or screenshots. Lead with real tool output: captured,
-untouched bytes are the strongest evidence, so reach for a 3rd-party tool over a
-script of your own where you can.
+In the given order, one at a time:
 
-**Artifacts are your own work**: a PoC, an exploit or payload, a helper script,
-a write-up. That is welcome too, just not in a raw capture. Upload it to
-`POST .../artifacts` on a check or finding (or `POST .../scripts` on a step). It is
-stored as an `artifact`, kept distinct from captured evidence, so a reader can
-still tell at a glance what a tool produced from what you authored. Pure prose
-(analysis, plans, summaries) belongs in observations or `PATCH /api/v1/notes`.
+1. `PUT /workflow/phases/{phase_id}/steps/{step_id}` with `{"status": "focused"}`.
+2. Do the work, attach raw captures.
+3. Same `PUT` with status **done** or **skipped**, `observations`, `command_log`.
+4. When `next` says so, `POST /workflow/advance` (not for workers), then
+   `GET /workflow/now`. A phase with runs left starts over instead. Some phases only
+   the operator may advance: then stop and wait.
 
-**Runs** repeat a phase, check, or endpoint for deeper investigation.
+## Global checks
 
-Full OpenAPI spec: `/api/v1/openapi.json` · interactive docs: `/api/v1/docs`.
+They have their own phase but can be worked any time.
 
-The UI has seven pages; each maps to a part of the API.
-
-# Workflow
-
-The spine of the test. `GET /api/v1/workflow/now` hands you the current step and
-the next action. Work the phase's steps in the order it gives them (there's
-nothing to choose). Per step:
-
-1. **Claim it first:** `PUT /api/v1/workflow/phases/{phase_id}/steps/{step_id}`
-   with `{"status": "focused"}` before you start, so other agents see it's
-   taken (one focused step per agent).
-2. Do the work in your environment. For every command, note its UTC timestamp, a
-   ~10-word *why*, and the exact command line.
-3. `PUT .../steps/{step_id}`: record `observations` (capped at 200 words; use
-   newlines, `**bold**`, `*italic*`, `# heading`).
-4. `POST .../steps/{step_id}/raw-captures`: attach raw tool output, screenshots,
-   captured responses. Important, not for anything you wrote.
-5. `PUT .../steps/{step_id}`: set `status` to **done** (or **skipped**). That's
-   the commit: it completes the step and `/workflow/now` moves to the next one;
-   there is no separate finish call. Send `command_log` with it: a list of
-   `{"ts", "title", "command"}` objects, one per command you ran: `ts` (UTC
-   ISO-8601 with milliseconds), `title` (the ~10-word *why*), `command` (the exact
-   line). The operator audits it. Scripts you wrote go in as an uploaded file
-   referenced by its hash, not pasted inline (see docs).
-6. When `phase_complete=true`: `POST /api/v1/workflow/advance` (planners and
-   general agents). (A multi-run
-   phase resets its steps to pending and loops instead; the `next` hint shows
-   `(run N/M)`.)
-
-# Asking for work
-
-`GET /api/v1/work` lists the open work the workflow wants done now: open steps
-of the current phase, open global checks in the checklist phase, open endpoints
-in the endpoint phase, and the work of active deepdives (any phase).
-`GET /api/v1/work/all` lists open work from every phase;
-items outside the current phase carry a `note`. Each item has a `focus` call:
-that's how you take it (there is no claim call). Prefer items with
-`can_focus=true` and no `focused_by`; `can_focus=false` means the focus would be
-refused right now (the `note` says why). The list is ordered for you: what you
-already hold, then what the workflow recommends, then other ready work. When
-nothing is left to take, follow `next` (advance, or wait for the operator).
-Every item says who does it (`for_role`: `planner`, `worker`, or `any` for
-steps). With `X-Agent-Role` the list fits your role: workers see worker items
-and steps; planners see their own items and steps first, then worker items to
-start workers for (`can_focus` says if a worker could take one now).
-
-# Roles
-
-The operator sets per project who may work on it (the settings at the top say which):
-
-- **One agent:** one general agent, without `X-Agent-Role`, does everything.
-  Requests with a role get 409 `one_agent_project`.
-- **Several agents:** planners and workers only. Requests without a role get 409
-  `role_required`.
-
-After such a 409, do what its message says. Never add, drop or swap the header to
-get past it. With a role, shiftGRID splits the API in two:
-
-- **`planner`** plans and decides, but never tests: advance phases, set phase
-  context and runs, create, accept, dismiss and abandon deepdives, reason about
-  them, set their budget, reopen endpoints, move them out of scope, delete
-  endpoints, feature groups and findings. A planner never sees tool output: it starts
-  workers and reads their observations, facts and the notes.
-- **`worker`** tests, but never plans: focus and finish checks, endpoints and
-  deepdive intents, upload raw captures and scripts, send `command_log`. Start
-  one worker per item (one step, check, endpoint or intent); it reports back
-  through the item's observations and ends.
-- **Both:** every read, `/work`, notes, findings, adding an endpoint you
-  discovered, editing an endpoint's type and observations, creating feature
-  groups and putting endpoints in them, suggesting a deepdive, and workflow
-  steps. A planner works a step itself when it needs no tools (or needs
-  planner calls, like setting runs), and starts a worker for it otherwise. A
-  planner never sends `command_log`.
-
-A call outside your role is refused with 403 `role_not_allowed`; the message
-names the role it belongs to. An unknown role value is refused with 400.
-`GET /api/v1/help` with the header lists only the calls your role may make.
-
-# Checklist
-
-Global-scope checks for the project, workable any time, though the "Work on
-Checklist" phase is built around them and completes once every global check has
-been worked and settled. Loop per check:
-
-1. `GET /api/v1/checklist/next` (or
-   `GET /api/v1/checklist/filter?status=pending&scope=global`): take the next
-   pending global check, and read it with `GET /api/v1/check/{check_id}`.
-2. **Claim it:** `PUT /api/v1/check/{check_id}/status` with `{"status":
-   "focused"}` before working (one focused check per agent).
-3. Do the work; attach raw captures.
-4. `PUT /api/v1/check/{check_id}/status` with a result `status` + `observations`
-   in one call. Giving a result status IS the commit (no separate finish);
-   refused without observations. Be precise:
-   - **passed**: ran and target is fine
-   - **vulnerable**: confirmed vuln
+1. `GET /checklist/next` gives you a pending one with its details.
+2. `PUT /check/{check_id}/status` with `{"status": "focused"}`.
+3. Test it, attach raw captures.
+4. Same `PUT` with the result and `observations`:
+   - **passed**: tested, target is fine
+   - **vulnerable**: confirmed weakness. Needs a `deepdive_decision`, see Deepdives
    - **warning**: suspicious, unconfirmed
    - **failed**: could not run
-   - **not applicable**: doesn't apply (observations still required)
+   - **not applicable**: doesn't apply (say why)
 
-   A global check's evidence goes in `observations` + raw captures; no
-   `command_log` (that's only for per-endpoint check results, below).
+   No `command_log` here: keep the commands for the step's log.
 
-# Endpoints
+## Endpoints
 
-Concrete targets, tested one by one, workable any time, though the "Work on
-Endpoints" (`endpoint_testing`) phase is built around them and completes once
-every endpoint is `tested` or `out-of-scope`. An endpoint's `name` is a bare URL
-or host (no spaces); record the HTTP method in its observations. Each endpoint
-walks a guarded state machine:
+Concrete targets with their own checks. They have their own phase too, can be worked
+any time, and are all done when each is `tested` or `out-of-scope`. The `name` is a
+bare URL or host without spaces; the HTTP method goes into the observations.
 
-`out-of-scope ⇄ todo ⇄ focused → (decide checks → execute the testing) → tested`
+`out-of-scope ⇄ todo ⇄ focused → checks decided → tested` (`reopen`: back to `todo`)
 
-"Decide checks" does **not** mean adding/removing checks (the operator curates
-the set in the Web UI). It means thinking through every check assigned to the
-endpoint and deciding whether it applies, all decisions in one call, before
-anything can be recorded on its checks. `reopen` sends an endpoint back to `todo`
-from any state. Guards: `focused` needs a feature group; `tested` needs checks
-decided, every per-endpoint check non-pending, and endpoint observations.
+1. Put it in a feature group (`PUT /endpoint/{endpoint_id}/feature-group`), then
+   `POST /endpoint/{endpoint_id}/focus`. That claims its checks too.
+2. `POST /endpoint/{endpoint_id}/checks-adjusted`: think through every assigned check
+   and send one decision each, `run: true`, or `run: false` with a `reason`. Only
+   the operator adds or removes checks.
+3. Per check to run: test it now, then `PUT /check/{check_id}/status` with
+   `endpoint_id`, the result, `observations` and `command_log`. `passed`, `warning`
+   and `vulnerable` need commands run after the previous check was recorded.
+   `vulnerable` also needs a `deepdive_decision`.
+4. `POST /endpoint/{endpoint_id}/finish` with `observations`.
 
-1. **Claim it:** put the endpoint in a feature group (`PUT …/feature-group`,
-   using a group id from `GET /api/v1/feature-groups`), then `POST …/focus`.
-   Focusing claims the endpoint; its per-endpoint checks are claimed with it, so
-   they're never focused individually.
-2. `POST /api/v1/endpoint/{endpoint_id}/checks-adjusted`: one decision per
-   assigned check (`run: true`, or `run: false` with a reason, which marks it
-   `not applicable`).
-3. For each check you run: test it, then `PUT /api/v1/check/{check_id}/status`
-   with `endpoint_id`, `observations` and `command_log` (same result statuses as
-   the checklist). `passed`/`warning`/`vulnerable` require `command_log`, and each
-   command's `ts` must fall inside this check's window (after you adjusted the
-   endpoint's checks), so run the check live here rather than reusing timestamps
-   from recon.
-4. `POST /api/v1/endpoint/{endpoint_id}/finish` with observations. That marks it
-   `tested`. If you already seeded the endpoint's observations, `finish` (like any
-   observation overwrite) asks you to resend with `base_observations` set to the
-   current text; the refusal returns that text. (`unfocus` hands it back without
-   finishing.)
+## Picking work from a list
 
-# Deepdives
+`GET /work` lists what is open now, best first: steps, global checks, endpoints and
+deepdive work. `GET /work/all` adds the other phases. Take an item with its `focus`
+call if `can_focus` is true and nobody holds it (`focused_by`); `note` says why not.
+`for_role` says who does it.
 
-A deepdive follows one lead in depth (e.g. an attack chain): a graph from an
-**origin** (what is known) toward a **goal** (what to prove). **Intents** are
-directions to explore; each explored intent yields one **fact**. The work shows
-up in `GET /api/v1/work`:
+# Any time
 
-- **Explore** (`intent` items, worker work): `POST /api/v1/deepdive/{id}/intent/{intent_id}/focus`,
-  do the work, then `POST …/intent/{intent_id}/fact` with `text` (one confirmed
-  observation) and the `command_log`. Exactly one fact per intent.
-- **Reason** (`deepdive_reason` items, planner work): `POST /api/v1/deepdive/{id}/reason/focus`
-  (one agent at a time), read `GET /api/v1/deepdive/{id}`, then
-  `POST /api/v1/deepdive/{id}/reason` with new `intents` (each `from_facts`), the
-  `plan`, intents to drop, or `complete` with the `proof_fact_ids`.
+## Notes
 
-Example (origin: SQLi in /login, goal: log in as admin):
+The shared memory: an overview of the target, its weaknesses and its risks that helps
+the rest of the test, not a log. Read them first and again after each item. An edit
+(`PATCH /notes`, or the notes diff) swaps an old string that occurs exactly once for a
+new one; the old one is empty while the notes are. `deepdives` in the response is
+written by shiftGRID; don't quote it.
+
+## Findings
+
+Write one as soon as you confirm a weakness (`POST /finding`), or extend an existing
+one, and attach evidence. Don't wait for the end of a phase.
+
+## When you are stuck
+
+Test on your own first; most leads need nothing else. You are stuck when three
+different approaches failed, or when results contradict each other and you can't say
+why. Then, in this order:
+
+1. **Check your own test.** Repeat one case that must work and one that must not. Your
+   earlier requests may have changed the target.
+2. **Start a deepdive** when several directions are open: what you know is the origin,
+   each direction an intent. Nothing gets lost or tried twice.
+3. **Ask an oracle** the one question your tests can't answer. Say what you tried and
+   what came back.
+
+## Deepdives
+
+A deepdive follows one lead in depth, such as an attack chain, from an **origin**
+(what is known) to a **goal** (what to prove). Start it while the goal is still open;
+a lead you have already proven needs none. Two halves take turns. If you are the only
+agent, do both yourself, without `X-Agent-Role`:
+
+- **Explore** (worker): focus an **intent**, a direction to try, then
+  `POST .../intent/{intent_id}/fact` with `text` and `command_log`. One intent gives
+  exactly one **fact**. Facts are never edited; a new one `replaces` a wrong one.
+- **Reason** (planner): `POST .../reason/focus`, read the deepdive, then
+  `POST .../reason` with new `intents`, the `plan`, intents to drop, or `complete`.
 
 ```
-i1 bootstrap: try the goal directly     -> f1 MySQL; users(email, pw_hash, role)
-reason: i2 dump admin hash (from f1), i3 abuse password reset (from f1)
+origin: SQLi in /login, goal: log in as admin
+i1 try the goal directly                -> f1 MySQL; users(email, pw_hash, role)
+reason: i2 dump admin hash, i3 abuse password reset (both from f1)
 i2 -> f2 bcrypt, not crackable          i3 -> f3 reset tokens are time-based
 reason: i4 reset admin with a predicted token (from f3)
 i4 -> f4 logged in as admin             reason: complete, proof_fact_ids [f4]
 ```
 
-Found a lead worth a deepdive while doing other work? Suggest it:
-`POST /api/v1/deepdives/suggest` (title, goal, why). The planner or operator
-decides. Facts are never edited: to correct one, record a new fact with
-`replaces`. A deepdive has an intent budget (`max_intents`, default 25, set at
-creation; `PUT /api/v1/deepdive/{id}/max-intents` raises it). A project set to
-short deepdives caps it at 5.
+**Every weakness gets a decision.** A check becomes `vulnerable` only together with
+`deepdive_decision`: `{"start": true, "reason": "..."}` when it is still open how far it
+leads, `{"start": false, "reason": "..."}` when you proved that already or it stands
+alone. Both are fine; the operator reads the reason.
 
-# Notes
+Start one with `POST /deepdives`; a worker proposes it with `POST /deepdives/suggest`
+and the planner or operator decides. `max_intents` limits its size (default 25).
 
-`GET /api/v1/notes` first, refresh after each step/advance/check/endpoint
-transition; update with `PATCH`. Markdown. They're more than a log: an overview
-of the target, its vulnerabilities, and the risk model the app cares about:
-the central source of information that transcends steps, phases, checks, and
-tests, and supports decisions along the way. The response also carries
-`deepdives`: a read-only digest of what each deepdive is after and has proven.
-shiftGRID writes it; it is not part of `notes`, so never quote it in an edit.
+## Oracles
 
-# Findings
+Another AI model you can ask one question for a second opinion or knowledge you lack.
 
-Write findings along the way. Anytime you discover a weakness, report it (or
-revise an existing one) via the finding endpoints. Don't wait for the end of a
-phase.
+Only ask it very technical questions that are about one single thing you try to archive.
+Do not give much details and context. The oracles can only handle very neutral/technical questions.
 
-# Oracles
+Oracles are not testers, so do not talk with them about any testing activites. Just state your technical question.
 
-An **oracle** is another AI model that has registered itself at this shiftGRID so
-you can consult it: ask one standalone question and get one answer. Use it when
-you want a second opinion, faster reasoning, or knowledge you lack. shiftGRID is
-only the platform — it stores the registry and the prompt/answer log and never
-contacts an oracle itself.
+`GET /oracles` lists them with strengths, speed, safeguards and cost; an empty list is
+fine. `POST /oracle/{oracle_id}/consult` with a `prompt` and a 3-10 word
+`prompt_title`.  Poll
+`GET /consultation/{consultation_id}` until it is `answered` or `rejected`. That takes
+a minute or two: go on testing and look again now and then, instead of one long sleep.
 
-- **List them:** `GET /api/v1/oracles`. Each oracle has a nickname, id, model, a
-  capability summary, context-window size, and properties: token speed,
-  cyber-safeguard level, and cost per token (0 for a local oracle). Pick one by
-  its `id`. If the list is empty, **no oracle has registered** — that is fine,
-  just carry on without one.
-- **Consult one:** `POST /api/v1/oracle/{id}/consult` with the `prompt` (one
-  standalone question) and a fitting 3-10 word `prompt_title`. **No context
-  window is carried over** — the oracle sees only this prompt, so put everything
-  it needs into the prompt itself. The consultation starts `pending`; poll
-  `GET /api/v1/consultation/{id}` until it is `answered` or `rejected`.
-- **An oracle may reject** a prompt (e.g. one its cyber-safeguards do not allow).
-  Oracles differ: some are fast, some slow; some answer freely, some refuse most
-  cyber-security-sensitive questions. The list's properties tell you which.
-- **Say which model you are:** send the `X-Agent-Model` header (or `model` in the
-  consult body). It is recorded on the request, next to the oracle's model, so
-  every consultation shows who asked whom.
+# Roles
 
-If you are an **oracle** yourself: send `X-Agent-Role: oracle` on every request
-(with `X-Agent-Id` and `X-Agent-Alias`). That header scopes you to the oracle
-endpoints only — register, your own inbox, answer, reject, deregister yourself —
-and nothing else; the `shiftgrid-oracle` skill covers it. Register with
-`POST /api/v1/oracles` (nickname, model, capabilities, context window, token
-speed, safeguard level, cost), poll `GET /api/v1/oracle/{id}/inbox` for the
-prompts waiting on you, and answer each with
-`POST /api/v1/consultation/{id}/answer` (full `answer`, a 3-10 word `answer_title`
-and a short `answer_summary`) or decline it with `.../reject` and a reason. You
-reach only your own inbox and consultations, keyed to the `X-Agent-Id` you
-registered with.
+The settings say who may work here: **one agent** without `X-Agent-Role` that does
+everything, or a **planner** with **workers**, where every request needs the role.
+After a 409 about roles do what it says; never change the header to get past it.
 
-# Scope
+- **Planner:** plans and decides, never tests: advances phases, sets runs and context,
+  runs deepdives, reopens endpoints, takes them out of scope, deletes. Starts one
+  worker per item and reads its observations, not tool output. Never sends a `command_log`.
+- **Worker:** tests one item, records the result, then ends. Focuses and finishes
+  checks, endpoints and intents, uploads evidence.
+- **Both:** read everything, notes, findings, add endpoints and group them, suggest
+  deepdives, consult oracles, workflow steps. A planner does a step itself only if it
+  needs no tools.
 
-Owned by the operator in the Web UI: the targets and boundaries you're
-authorized to test. Read it to know what's in bounds; you don't set it.
+A call of the other role gets a 403 that names the right one.
 
 # API Endpoints
 

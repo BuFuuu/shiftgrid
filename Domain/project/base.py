@@ -33,8 +33,9 @@ class ProjectBase:
 
     @property
     def notes_required(self) -> bool:
-        """When True, agent finish/done actions must carry a notes edit
-        (notes_old_string/notes_new_string) — Edit-tool semantics. Enforces
+        """When True, an agent that finishes a step, a global check or an endpoint
+        must send a notes edit (notes_old_string/notes_new_string) — Edit-tool
+        semantics — or say there is nothing new (no_new_notes). Enforces
         consistent short-term-memory updates without adding extra API round-trips.
         Phase advance is exempt — advancing never requires a notes diff."""
         return bool(self.data.get("notes_required", True))

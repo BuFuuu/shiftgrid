@@ -5,14 +5,17 @@ from fastapi.responses import FileResponse
 
 from Application import ProjectService
 
-from ..deps import require_loaded
+from ..deps import require_loaded, require_agent, Agent
+from ..hints import suggest
 from ..schemas import (
     EvidenceSourceType,
     _AGENT_COMPOSED_DESC,
+    CreatedFinding,
     CreateFindingRequest,
     DeleteResponse,
     RawCaptureMeta,
     Finding,
+    SavedFinding,
     UpdateFindingRequest,
 )
 from .._common import _read_artifact_upload, _read_raw_capture_upload
@@ -33,15 +36,19 @@ def get_finding(finding_id: str, service: ProjectService = Depends(require_loade
     return f
 
 
-@router.post("/finding", response_model=Finding, status_code=201)
-def create_finding(body: CreateFindingRequest, service: ProjectService = Depends(require_loaded)):
+@router.post("/finding", response_model=CreatedFinding, status_code=201)
+def create_finding(
+    body: CreateFindingRequest,
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
     p = service.current
     f = p.add_finding(body.title, severity=body.severity, description=body.description, recommendation=body.recommendation)
     service.save(p)
-    return f
+    return {**f, "suggestions": suggest("finding_created", p, agent, f["id"], finding=f)}
 
 
-@router.put("/finding/{finding_id}", response_model=Finding)
+@router.put("/finding/{finding_id}", response_model=SavedFinding)
 def update_finding(
     finding_id: str,
     body: UpdateFindingRequest,

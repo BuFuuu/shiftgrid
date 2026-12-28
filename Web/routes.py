@@ -6,13 +6,13 @@ from Domain import ProjectNotFoundError
 from Infrastructure import WORKFLOW_ALIASES
 
 import presence
+from Api.roles import OPERATOR_AGENT
 
 web_bp = Blueprint("web", __name__)
 
 # Identity stamped on items the human operator focuses/finishes from the Web UI,
 # mirroring the agents' X-Agent-Id / X-Agent-Alias tags. Agents have no auth here;
-# the operator is simply a fixed, well-known identity.
-OPERATOR_AGENT = {"id": "13337", "alias": "op"}
+# the operator is simply a fixed, well-known identity (OPERATOR_AGENT).
 
 
 def service():
@@ -200,54 +200,6 @@ def _common_ctx():
     }
 
 
-# ---------- operator docs ----------
-
-# Flask blueprint prefix -> display group for the operator action list.
-# Endpoints whose blueprint isn't listed here are omitted from the page.
-_OPERATOR_DOC_GROUPS = {
-    "web": "Project",
-    "scope_bp": "Scope & settings",
-    "management": "Project management",
-}
-
-# Operator endpoints that are app/landing plumbing, not project actions.
-_OPERATOR_DOC_SKIP = {
-    "web.heartbeat", "web.project_presence", "web.landing", "web.create", "web.open_project",
-    "web.project_root", "web.operator_docs",
-}
-
-
-@web_bp.get("/project/operator-docs")
-@require_loaded
-def operator_docs():
-    """List every operator action, derived live from the Flask URL map so it
-    stays in sync as routes change. The agent API (FastAPI) is not in this map,
-    so this is exactly the operator surface and nothing else."""
-    groups = {label: {"name": label, "rules": []} for label in _OPERATOR_DOC_GROUPS.values()}
-    for rule in current_app.url_map.iter_rules():
-        if rule.endpoint in _OPERATOR_DOC_SKIP:
-            continue
-        label = _OPERATOR_DOC_GROUPS.get(rule.endpoint.split(".", 1)[0])
-        if label is None:
-            continue
-        methods = sorted(rule.methods - {"HEAD", "OPTIONS"})
-        view = current_app.view_functions.get(rule.endpoint)
-        doc = ((view.__doc__ or "").strip().splitlines() or [""])[0] if view else ""
-        if not doc:
-            doc = rule.endpoint.split(".", 1)[-1].replace("_", " ").capitalize()
-        groups[label]["rules"].append({
-            "methods": methods,
-            "is_action": methods != ["GET"],
-            "path": rule.rule,
-            "description": doc,
-        })
-    for g in groups.values():
-        # Actions (mutations) first, then plain GET views; then by path.
-        g["rules"].sort(key=lambda x: (not x["is_action"], x["path"]))
-    doc_groups = [g for g in groups.values() if g["rules"]]
-    return render_template("operator_docs.html", section="operator_docs", doc_groups=doc_groups, **_common_ctx())
-
-
 # Resource view handlers attach to web_bp on import. Imported last so web_bp and
 # the shared helpers above already exist when each module binds to them.
-from .views import notes, checklist, endpoints, deepdives, oracles, workflow, findings, agent_guide, timezone  # noqa: E402
+from .views import notes, checklist, endpoints, deepdives, oracles, workflow, findings, agent_guide, agent_logs, api_docs, timezone  # noqa: E402

@@ -102,7 +102,8 @@ class CreateProjectRequest(BaseModel):
     workflow_def: dict | None = Field(
         None,
         description="Optional custom workflow definition (the full workflow JSON: unique 'id', "
-        "'name', 'phases'). Supply together with checklist_def to run a project on a bespoke "
+        "'name', 'phases' each with 'id' + 'icon', the icon being inner SVG markup for a 24x24 "
+        "viewBox, e.g. '<circle cx=\"12\" cy=\"12\" r=\"8\" fill=\"currentColor\"/>'). Supply together with checklist_def to run a project on a bespoke "
         "workflow created on the fly instead of a built-in one. Stored inside the project folder. "
         "Its 'id' must not clash with a built-in workflow.",
     )

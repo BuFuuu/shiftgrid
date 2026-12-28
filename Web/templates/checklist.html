@@ -123,7 +123,7 @@
           {% set is_result = r.status in result_states %}
           <li id="check-{{ item.id }}" class="step-row check-row-li status-row-{{ status_class }} {% if is_focused %}check-focused{% endif %} {% if is_finished %}check-finished{% endif %}">
             <div class="step-row-main check-row-main">
-              <span class="step-agent-corner">{{ agent_tags(r.focused_by, r.done_by) }}</span>
+              <span class="step-agent-corner">{{ done_tag(r.done_by) }}</span>
               {# Zone 1 — identity: title, description, examples, runs #}
               <div class="step-zone step-zone-identity">
                 <strong class="step-title" title="{{ item.title }}">{{ item.title }}</strong>
@@ -173,7 +173,7 @@
                   <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-fsm-form">
                     <input type="hidden" name="return_to" value="checklist">
                     <input type="hidden" name="status" value="focused">
-                    <button type="submit" class="fsm-node s-focused{% if is_focused %} is-current{% endif %}"{% if is_focused %} disabled aria-current="step"{% endif %} data-tooltip="{% if is_result %}Re-focus to reopen and change the result{% else %}Claim and work this check{% endif %}"><span>focused</span></button>
+                    <button type="submit" class="fsm-node s-focused{% if is_focused %} is-current{% endif %}"{% if is_focused %} disabled aria-current="step"{% endif %} data-tooltip="{% if is_result %}Re-focus to reopen and change the result{% else %}Claim and work this check{% endif %}"><span>focused</span></button>{% if is_focused %}{{ focus_mark(r.focused_by) }}{% endif %}
                   </form>
                   <svg class="fsm-branch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h7M9 6.5v11M9 6.5h6M9 17.5h6"/></svg>
                   <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form fsm-result-form">
@@ -194,6 +194,9 @@
                 </button>
               </div>
             </div>
+            {% if r.deepdive_decision and r.status in ('vulnerable', 'warning') %}
+            <p class="muted small deepdive-decision"><b>Deepdive: {{ 'yes' if r.deepdive_decision.start else 'no' }}.</b> {{ r.deepdive_decision.reason }}</p>
+            {% endif %}
             <div class="step-notes-editor check-row-notes-editor row-editor" hidden>
               <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-notes-form">
                 <input type="hidden" name="return_to" value="checklist">

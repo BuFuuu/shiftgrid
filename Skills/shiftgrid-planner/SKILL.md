@@ -37,7 +37,9 @@ Never write it into notes, observations or findings.
 
 1. **Identify yourself** as `GET /api/v1/agent-id` instructs (reuse
    `.shiftgrid-agent-id` or mint one plus a short alias). Send `X-Agent-Id`,
-   `X-Agent-Alias` and **`X-Agent-Role: planner`** on every request.
+   `X-Agent-Alias` and **`X-Agent-Role: planner`** on every request, plus
+   `X-Agent-Skills`: the skills you have loaded, comma-separated (for example
+   `shiftgrid-planner`).
 2. **Read the live guide** once: `GET /api/v1/help` (with the role header it
    lists only your calls). Follow it over this summary where they differ. It
    opens with the settings for this project: keep to them. If they say **only

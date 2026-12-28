@@ -15,6 +15,7 @@ from ..schemas import (
     EndpointDetail,
     EndpointSlim,
     EndpointUpdateResponse,
+    SavedEndpoint,
     UnfocusEndpointRequest,
     CreateFeatureGroupRequest,
     FeatureGroup,
@@ -28,8 +29,10 @@ from ..schemas import (
     SetRunsRequest,
     EndpointRunsResponse,
 )
+from ..hints import suggest
 from .._common import (
-    _update_notes_hint,
+    _notes_applied,
+    _notes_gate_if,
     _optional_notes_gate,
     _auto_focus_endpoint,
     _domain_error,
@@ -38,6 +41,16 @@ from .._common import (
 )
 
 router = APIRouter()
+
+
+def _focused_suggestions(p, agent: Agent, endpoint: dict) -> list:
+    return suggest("endpoint_focused", p, agent, endpoint["id"], endpoint=endpoint)
+
+
+def _finished_suggestions(p, agent: Agent, endpoint: dict, body) -> list:
+    # Per claim: an endpoint that was reopened and tested again may get it again.
+    return suggest("endpoint_finished", p, agent, f"{endpoint['id']}@{endpoint.get('focused_at')}",
+                   endpoint=endpoint, noted=_notes_applied(body) or body.no_new_notes)
 
 
 @router.get("/endpoints", response_model=list[Endpoint])
@@ -58,7 +71,7 @@ def get_endpoint(endpoint_id: str, service: ProjectService = Depends(require_loa
     )
 
 
-@router.post("/endpoint", response_model=Endpoint, status_code=201)
+@router.post("/endpoint", response_model=SavedEndpoint, status_code=201)
 def add_endpoint(body: AddEndpointRequest, service: ProjectService = Depends(require_loaded)):
     p = service.current
     endpoint = p.add_endpoint(
@@ -70,7 +83,7 @@ def add_endpoint(body: AddEndpointRequest, service: ProjectService = Depends(req
     return endpoint
 
 
-@router.put("/endpoint/{endpoint_id}", response_model=EndpointUpdateResponse)
+@router.put("/endpoint/{endpoint_id}", response_model=EndpointUpdateResponse, response_model_exclude_none=True)
 def update_endpoint(
     endpoint_id: str,
     body: UpdateEndpointRequest,
@@ -106,9 +119,13 @@ def update_endpoint(
             field=f"endpoint {endpoint_id} observations",
             read_path=f"/api/v1/endpoint/{endpoint_id}",
         )
-    fields = body.model_dump(exclude_unset=True, exclude={"base_observations"})
+    fields = body.model_dump(
+        exclude_unset=True, exclude={"base_observations", "notes_old_string", "notes_new_string", "no_new_notes"})
+    # Marking it tested here closes the endpoint just like POST .../finish does.
+    finishes = body.status == "tested" and (existing_ep or {}).get("status") != "tested"
     try:
-        endpoint = p.update_endpoint(endpoint_id, agent=agent.tag(), **fields)
+        with _notes_gate_if(p, finishes, body):
+            endpoint = p.update_endpoint(endpoint_id, agent=agent.tag(), **fields)
     except RunAgainError:
         # Runs gate reset this endpoint for another testing run; persist the reset
         # and let the global handler format the 409.
@@ -119,9 +136,13 @@ def update_endpoint(
         raise HTTPException(status_code=status_code, detail=str(e))
     service.save(p)
     return EndpointUpdateResponse(
-        **endpoint,
-        update_notes=_update_notes_hint(p),
+        id=endpoint["id"], name=endpoint["name"], status=endpoint["status"],
+        observations=(endpoint.get("observations") or None) if body.observations is None else None,
         next=_endpoint_loop_next(p, service.workflow_for(p), endpoint_id),
+        suggestions=(
+            _finished_suggestions(p, agent, endpoint, body) if finishes
+            else _focused_suggestions(p, agent, endpoint) if body.status == "focused" else []
+        ),
     )
 
 
@@ -155,7 +176,8 @@ def focus_endpoint(
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
     service.save(p)
-    return {**endpoint, "next": _endpoint_loop_next(p, service.workflow_for(p), endpoint_id)}
+    return {**endpoint, "next": _endpoint_loop_next(p, service.workflow_for(p), endpoint_id),
+            "suggestions": _focused_suggestions(p, agent, endpoint)}
 
 
 @router.post("/endpoint/{endpoint_id}/unfocus", response_model=Endpoint)
@@ -199,21 +221,22 @@ def confirm_endpoint_checks_adjusted(
     except ValueError as e:
         raise _domain_error(e)
     service.save(p)
-    return {**endpoint, "next": _endpoint_loop_next(p, service.workflow_for(p), endpoint_id)}
+    return {**endpoint, "next": _endpoint_loop_next(p, service.workflow_for(p), endpoint_id),
+            "suggestions": _focused_suggestions(p, agent, endpoint)}
 
 
-@router.post("/endpoint/{endpoint_id}/finish", response_model=EndpointUpdateResponse)
+@router.post("/endpoint/{endpoint_id}/finish", response_model=EndpointUpdateResponse, response_model_exclude_none=True)
 def finish_endpoint(
     endpoint_id: str,
     body: FinishEndpointRequest | None = Body(default=None),
     service: ProjectService = Depends(require_loaded),
     agent: Agent = Depends(require_agent),
 ):
-    """Mark a focused endpoint tested — the endpoint loop's closing verb,
-    mirroring POST /workflow/.../finish and POST /check/{id}/finish. Same guards
+    """Mark a focused endpoint tested — the endpoint loop's closing verb. Same guards
     as PUT {"status": "tested"}: observations recorded (may be sent in this
     body), checks adjusted, every per-endpoint check non-pending — 409 otherwise.
-    A notes diff is accepted but not required. The `next` hint then points at
+    When the project has notes_required=true, send `notes_old_string` +
+    `notes_new_string`, or `no_new_notes=true`. The `next` hint then points at
     the next candidate (or phase advance). A multi-run endpoint with runs left
     is not finished: the response says `finished: false, looped: true` and the
     endpoint is back to todo for the next run."""
@@ -230,7 +253,7 @@ def finish_endpoint(
     current = p.get_endpoint(endpoint_id)
     obs_before = (current or {}).get("observations", "")
     try:
-        with _optional_notes_gate(p, body.notes_old_string, body.notes_new_string):
+        with _notes_gate_if(p, True, body):
             if body.observations is not None:
                 p.update_endpoint(endpoint_id, agent=agent.tag(), observations=body.observations)
             try:
@@ -252,9 +275,9 @@ def finish_endpoint(
         raise HTTPException(status_code=status_code, detail=str(e))
     service.save(p)
     return EndpointUpdateResponse(
-        **endpoint,
-        update_notes=_update_notes_hint(p),
+        id=endpoint["id"], name=endpoint["name"], status=endpoint["status"],
         next=_endpoint_loop_next(p, service.workflow_for(p), endpoint_id),
+        suggestions=_finished_suggestions(p, agent, endpoint, body),
     )
 
 

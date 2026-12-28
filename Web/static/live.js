@@ -170,6 +170,7 @@
   });
 
   function poll() {
+    if (document.body.hasAttribute('data-keep')) return;   // a page to read (base.html): never reload it
     // A change was seen earlier but deferred because the operator was busy;
     // retry now that a tick has passed (performReload re-checks and re-defers).
     if (pendingReload) {
@@ -241,15 +242,15 @@
     // A small AI-agent glyph, drawn into each hover card. Trusted constant
     // (no user data), so innerHTML is safe here.
     var AGENT_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="3.1" r="1.05" fill="currentColor" stroke="none"/><path d="M12 4.15v2.35"/><rect x="5.5" y="6.5" width="13" height="11" rx="3.4"/><circle cx="9.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/></svg>';
-    // Build one card per agent from a [{alias, model, method, path, ts_ms}]
+    // Build one card per agent from a [{alias, role, model, method, path, ts_ms}]
     // list. Every value is set with textContent, so nothing from the data can
-    // become markup. The card shows the agent, its model, its last request as
+    // become markup. The card shows the agent, its role and model, its last request as
     // method + route template (no ids, bodies or tokens), and how long ago.
-    function buildCards(list) {
+    function buildCards(list, heading) {
       var frag = document.createDocumentFragment();
       var title = document.createElement('div');
       title.className = 'nav-pop-title';
-      title.textContent = 'Active now';
+      title.textContent = heading || 'Active now';
       frag.appendChild(title);
       list.forEach(function (w) {
         var card = document.createElement('div');
@@ -261,6 +262,14 @@
         var alias = document.createElement('div');
         alias.className = 'nav-pop-alias';
         alias.textContent = w && w.alias ? String(w.alias) : 'agent';
+        // planner, worker or oracle. An agent that sends no role is a general
+        // one; "op" is the human operator in the Web UI.
+        var roleName = (w && w.role) ? String(w.role) : (w && w.alias === 'op' ? 'operator' : 'general');
+        var role = document.createElement('span');
+        role.className = 'nav-pop-role';
+        role.setAttribute('data-role', roleName);
+        role.textContent = roleName;
+        alias.appendChild(role);
         body.appendChild(alias);
         if (w && w.model) {
           var meta = document.createElement('div');
@@ -270,19 +279,32 @@
           meta.appendChild(code);
           body.appendChild(meta);
         }
+        if (w && w.skills && w.skills.length) {
+          var skills = document.createElement('div');
+          skills.className = 'nav-pop-meta';
+          skills.textContent = 'Skills: ' + w.skills.join(', ');
+          body.appendChild(skills);
+        }
         var route = document.createElement('div');
         route.className = 'nav-pop-route';
+        // "Last request: 2m ago", with the request itself on the line below.
+        var agoEl = document.createElement('span');
+        agoEl.className = 'nav-pop-ago';
+        agoEl.textContent = 'Last request: ' + navLiveAgo(w && w.ts_ms);
+        if (w && w.ts_ms) route.appendChild(agoEl);
         var what = (w && (w.method || w.path)) ? ((w.method ? w.method + ' ' : '') + (w.path || '')) : '';
         if (what) {
           var rc = document.createElement('code');
           rc.textContent = what;
           route.appendChild(rc);
         }
-        var agoEl = document.createElement('span');
-        agoEl.className = 'nav-pop-ago';
-        agoEl.textContent = navLiveAgo(w && w.ts_ms);
-        route.appendChild(agoEl);
         body.appendChild(route);
+        if (hasLog(w)) {
+          var more = document.createElement('div');
+          more.className = 'nav-pop-ago nav-pop-more';
+          more.textContent = 'Click for its log';
+          body.appendChild(more);
+        }
         card.appendChild(body);
         frag.appendChild(card);
       });
@@ -307,13 +329,16 @@
         if (accent) tip.style.setProperty('--pop-accent', accent);
         else tip.style.removeProperty('--pop-accent');
         tip.innerHTML = '';
-        tip.appendChild(buildCards(cards));
+        tip.appendChild(buildCards(cards, el.getAttribute('data-cards-title')));
         tip.classList.add('has-cards');
       } else {
         tip.style.removeProperty('--pop-accent');
         tip.classList.remove('has-cards');
         tip.innerHTML = formatTooltip(text);
       }
+      // data-tooltip-compact: a small one-line label, centred on its element.
+      var compact = el.hasAttribute('data-tooltip-compact');
+      tip.classList.toggle('is-compact', compact);
       tip.style.left = '-9999px';
       tip.style.top = '0px';
       tip.setAttribute('data-visible', 'true');
@@ -322,6 +347,7 @@
       var top = rect.top + window.scrollY - tipRect.height - 8;
       if (top < window.scrollY + 4) top = rect.bottom + window.scrollY + 8;
       var left = rect.left + window.scrollX;
+      if (compact) left += (rect.width - tipRect.width) / 2;
       var maxLeft = window.scrollX + document.documentElement.clientWidth - tipRect.width - 8;
       if (left > maxLeft) left = maxLeft;
       if (left < window.scrollX + 4) left = window.scrollX + 4;
@@ -414,10 +440,25 @@
     { section: 'deepdives', sel: '.sidebar nav a[href$="/deepdives"]', link: true },
     { section: 'oracles',   sel: '.sidebar nav a[href$="/oracles"]',   link: true },
     { section: 'notes',     sel: '.sidebar nav a[href$="/notes"]',     link: true },
-    { section: 'findings',  sel: '.sidebar nav a[href$="/findings"]',  link: true },
-    { section: 'scope',     sel: '.sidebar-info-title',                link: false }
+    { section: 'findings',  sel: '.sidebar nav a[href$="/findings"]',  link: true }
   ];
   var GLOW_MS = 5 * 60 * 1000, WINDOW_MS = 30 * 60 * 1000;
+
+  // Clicking an agent's mark opens its log. The operator ("op") has none.
+  function hasLog(w) { return !!(w && w.id && w.alias !== 'op'); }
+  function openLog(e) {
+    var mark = e.target && e.target.closest && e.target.closest('.nav-live, .focus-mark');
+    if (!mark || (e.type === 'keydown' && e.key !== 'Enter')) return;
+    var agents = [];
+    try { agents = JSON.parse(mark.getAttribute('data-cards') || '[]').filter(hasLog); } catch (err) { /* no cards */ }
+    if (!agents.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // Several agents on one page: show all, newest first.
+    location.href = '/project/agent-logs' + (agents.length === 1 ? '?agent=' + encodeURIComponent(agents[0].id) : '');
+  }
+  document.addEventListener('click', openLog, true);
+  document.addEventListener('keydown', openLog, true);
 
   // Compact "how long ago". A function declaration, so it's hoisted and the
   // hover-card builder above can call it.
@@ -499,6 +540,26 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) { if (d && d.loaded) applyPresence(d.sections || {}); })
       .catch(function () {});
+  }
+
+  // ---- links to an item ----
+  // A link like /checklist#check-x may point into closed folds: open them, then
+  // go there. After `load`, so the pages' own fold-restore scripts are done.
+  window.addEventListener('load', function () {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (!el) return;
+    for (var d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+    requestAnimationFrame(function () { el.scrollIntoView({ block: el.offsetHeight > innerHeight / 2 ? 'start' : 'center' }); });
+  });
+
+  // ---- top bar edge ----
+  // The phase bar gets its edge (style.css) only while content is beneath it.
+  var phaseBar = document.querySelector('.phase-bar');
+  if (phaseBar) {
+    var markScrolled = function () { phaseBar.classList.toggle('is-scrolled', window.scrollY > 4); };
+    window.addEventListener('scroll', markScrolled, { passive: true });
+    markScrolled();
   }
 
   decayPresence();

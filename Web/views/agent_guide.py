@@ -1,33 +1,33 @@
-"""The agent guide (GET /api/v1/help) as the operator sees it: the same text,
-for a planner, a worker, or a general agent (both), rendered as a page.
+"""The agent guide: Api/help.md as agents get it from GET /api/v1/help, and the
+skills in Skills/, rendered as pages. Both are read when the page is opened, so
+the page always says what the files say.
 
-help.md uses a small markdown subset (headings, paragraphs, lists, bold,
+These files use a small markdown subset (headings, paragraphs, lists, bold,
 italic, inline code, fenced code, bare links), so a tiny renderer below does
-the job without another dependency. The endpoint listing is shown with the
-operator docs' call rows."""
+the job without another dependency."""
 
 import html
 import re
+from pathlib import Path
 
-from flask import abort, current_app, render_template, request
+from flask import abort, current_app, render_template, request, url_for
 
-from Api.help import help_parts
+from Api.help import ENDPOINTS_TOKEN, call_reference, guide_text
 
 from ..routes import web_bp, require_loaded, _common_ctx
 
-ROLES = {"planner": "Planner", "worker": "Worker"}
+SKILLS_DIR = Path(__file__).resolve().parents[2] / "Skills"
 
 _LIST = re.compile(r"^(\s*)(-|\d+\.)\s+(.*)$")
 _HEADING = re.compile(r"^(#{1,3})\s+(.*)$")
 _CODE_SPAN = re.compile(r"`([^`]+)`")
-_CALL = re.compile(r"^(GET|POST|PUT|PATCH|DELETE) (\S+)(.*)$")
 
 
 def _indent(line: str) -> int:
     return len(line) - len(line.lstrip(" "))
 
 
-def _inline(text: str) -> str:
+def inline(text: str) -> str:
     """Escape, then bold / italic / code / bare links. Code spans are set aside
     first so their content is never formatted."""
     codes: list[str] = []
@@ -50,8 +50,6 @@ def _slug(title: str) -> str:
 
 def _starts_block(line: str) -> bool:
     return bool(_HEADING.match(line) or line.startswith("```") or _LIST.match(line))
-
-
 
 
 def _list(lines: list[str], i: int, base: int) -> tuple[str, int]:
@@ -92,19 +90,20 @@ def _list(lines: list[str], i: int, base: int) -> tuple[str, int]:
         texts = [c for c in body if isinstance(c, list)]
         if len(texts) == 1 and body[0] is texts[0]:
             # One paragraph (and maybe nested lists after it): keep it inline.
-            inner = _inline(" ".join(texts[0])) + "".join(c for c in body[1:] if isinstance(c, str))
+            inner = inline(" ".join(texts[0])) + "".join(c for c in body[1:] if isinstance(c, str))
         else:
-            inner = "".join(c if isinstance(c, str) else f"<p>{_inline(' '.join(c))}</p>" for c in body)
+            inner = "".join(c if isinstance(c, str) else f"<p>{inline(' '.join(c))}</p>" for c in body)
         items.append(f"<li>{inner}</li>")
     tag = "ol" if ordered else "ul"
     return f"<{tag}>{''.join(items)}</{tag}>", i
 
 
-def render_sections(text: str) -> list[dict]:
-    """The text as sections, one per top-level heading: {anchor, title, html}.
+def render_sections(text: str, level: int = 1) -> list[dict]:
+    """The text as sections, one per heading of `level` or above: {anchor, title,
+    html, subs: [{anchor, title}]}, with the smaller headings inside as `subs`.
     Text before the first heading is a section without a title."""
     lines = text.replace("\r\n", "\n").split("\n")
-    sections: list[dict] = [{"anchor": None, "title": None, "parts": []}]
+    sections: list[dict] = [{"anchor": None, "title": None, "parts": [], "subs": []}]
     i = 0
 
     def out_append(chunk):
@@ -125,11 +124,12 @@ def render_sections(text: str) -> list[dict]:
             continue
         m = _HEADING.match(line)
         if m:
-            title = m.group(2).strip()
-            if len(m.group(1)) == 1:
-                sections.append({"anchor": "guide-" + _slug(title), "title": _inline(title), "parts": []})
+            title, anchor = m.group(2).strip(), "guide-" + _slug(m.group(2))
+            if len(m.group(1)) <= level:
+                sections.append({"anchor": anchor, "title": inline(title), "parts": [], "subs": []})
             else:
-                out_append(f"<h3>{_inline(title)}</h3>")
+                sections[-1]["subs"].append({"anchor": anchor, "title": inline(title)})
+                out_append(f'<h3 id="{anchor}">{inline(title)}</h3>')
             i += 1
             continue
         if _LIST.match(line):
@@ -148,65 +148,70 @@ def render_sections(text: str) -> list[dict]:
         while i < len(lines) and lines[i].strip() and not _starts_block(lines[i]):
             buf.append(lines[i].strip())
             i += 1
-        out_append(f"<p>{_inline(' '.join(buf))}</p>")
-    return [
-        {"anchor": s["anchor"], "title": s["title"], "html": "".join(s["parts"]), "calls": []}
-        for s in sections if s["title"] or s["parts"]
-    ]
+        out_append(f"<p>{inline(' '.join(buf))}</p>")
+    return [{**s, "html": "".join(s["parts"])} for s in sections if s["title"] or s["parts"]]
 
 
-def parse_listing(listing: str) -> list[dict]:
-    """The endpoint listing as groups of calls: method, path, query, body,
-    response, summary."""
-    groups: list[dict] = []
-    for raw in listing.split("\n"):
-        m = _CALL.match(raw.strip())
-        if not m:
-            continue
-        rest = m.group(3)
-        summary = response = body = ""
-        if "  - " in rest:
-            rest, summary = rest.split("  - ", 1)
-        if "  → " in rest:
-            rest, response = rest.split("  → ", 1)
-        if "  body: " in rest:
-            rest, body = rest.split("  body: ", 1)
-        path, _, query = m.group(2).partition("?")
-        segs = [s for s in path.split("/") if s]
-        name = segs[2] if len(segs) > 2 and segs[:2] == ["api", "v1"] else (segs[0] if segs else "")
-        key = name[:-1] if name.endswith("s") else name   # /deepdive/{id} and /deepdives together
-        if not groups or groups[-1]["key"] != key:
-            groups.append({"key": key, "name": name, "calls": []})
-        if name.endswith("s"):
-            groups[-1]["name"] = name
-        groups[-1]["calls"].append({
-            "method": m.group(1), "path": path, "query": query,
-            "body": body.strip(), "response": response.strip(), "summary": summary.strip(),
+def _skills() -> list[dict]:
+    """The skill files: {id, name, description, text}, the general agent first.
+    An installed package has no Skills folder; then there are none."""
+    out = []
+    for path in SKILLS_DIR.glob("*/SKILL.md"):
+        text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        head = re.match(r"---\n(.*?)\n---\n", text, re.S)
+        meta = dict(re.findall(r"^(\w+):\s*(.*)$", head.group(1), re.M)) if head else {}
+        body = text[head.end():] if head else text
+        out.append({
+            "id": path.parent.name,
+            "name": path.parent.name.removeprefix("shiftgrid-").replace("-", " ").capitalize(),
+            "description": meta.get("description", ""),
+            "text": re.sub(r"\A\s*# .*\n", "", body),     # the title is the page's own heading
         })
-    return groups
+    first = ("shiftgrid-agent", "shiftgrid-planner", "shiftgrid-worker", "shiftgrid-oracle")
+    return sorted(out, key=lambda s: (first.index(s["id"]) if s["id"] in first else len(first), s["id"]))
+
+
+_CALL_SPAN = re.compile(r"<code>(GET|POST|PUT|PATCH|DELETE) (/[^\s<?]*)([^<]*)</code>")
+
+
+def _link_calls(page: str, calls: dict[tuple[str, str], str]) -> str:
+    """`GET /notes` in the text leads to that call on the API page."""
+    def link(m):
+        method, path, rest = m.groups()
+        shape = re.sub(r"\{[^}]*\}", "{}", path.removeprefix("/api/v1"))
+        code = f'<code><b class="api-verb is-{method.lower()}">{method}</b> {path}{rest}</code>'
+        call_id = calls.get((method, shape))
+        return f'<a class="guide-call-link" href="{url_for("web.api_docs")}#{call_id}">{code}</a>' if call_id else code
+
+    # A short name stays on one line instead of breaking at its hyphens.
+    page = re.sub(r"<code>([^<\s]{1,40})</code>", r'<code class="is-word">\1</code>', page)
+    return _CALL_SPAN.sub(link, page)
 
 
 @web_bp.get("/project/agent-guide")
 @require_loaded
 def agent_guide():
-    role = request.args.get("role") or None
-    if role is not None and role not in ROLES:
-        abort(404)
     api_app = current_app.extensions.get("shiftgrid.api_app")
     if api_app is None:
         abort(404)
-    before, listing, after = help_parts(api_app, role)
-    sections = render_sections(before)
-    calls = parse_listing(listing)
-    if calls and sections:
-        sections[-1]["calls"] = calls   # the listing sits under the last heading before it
-    sections += render_sections(after)
+    skills = _skills()
+    skill = None
+    if request.args.get("skill"):
+        skill = next((s for s in skills if s["id"] == request.args["skill"]), None)
+        if skill is None:
+            abort(404)
+    sections = render_sections(skill["text"], level=2) if skill else render_sections(guide_text(api_app))
+    calls = {(c["method"], re.sub(r"\{[^}]*\}", "{}", c["short"])): c["id"] for c in call_reference(api_app)}
+    for s in sections:
+        s["html"] = _link_calls(s["html"], calls)
+        s["listing"] = ENDPOINTS_TOKEN in s["html"]
+        s["html"] = s["html"].replace(f"<p>{ENDPOINTS_TOKEN}</p>", "").replace(ENDPOINTS_TOKEN, "")
     return render_template(
         "agent_guide.html",
         section="agent_guide",
-        role=role,
-        roles=ROLES,
+        skills=skills,
+        skill=skill,
         sections=sections,
-        call_count=sum(len(g["calls"]) for g in calls),
+        call_count=len(calls),
         **_common_ctx(),
     )

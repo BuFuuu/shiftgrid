@@ -207,7 +207,6 @@ body {
 :root[data-ui-style="pirate"] :is(
   h1, h2, h3, h4,
   .project-name,
-  .phase-label,
   .sidebar-info-title,
   .sidebar nav a > span,
   .sidebar-api-link > span,
@@ -219,7 +218,6 @@ body {
 :root[data-ui-style="bandit"] :is(
   h1, h2, h3, h4,
   .project-name,
-  .phase-label,
   .sidebar-info-title,
   .sidebar nav a > span,
   .sidebar-api-link > span,
@@ -239,7 +237,6 @@ body {
 :root[data-ui-style="pirate"] .sidebar nav a > span { font-size: 17px; }
 :root[data-ui-style="pirate"] .sidebar-api-link > span { font-size: 15px; }
 :root[data-ui-style="pirate"] .sidebar-info-title  { font-size: 14px; }
-:root[data-ui-style="pirate"] .phase-label         { font-size: 15px; }
 :root[data-ui-style="pirate"] .workflow-type-badge { font-size: 13px; }
 :root[data-ui-style="pirate"] .theme-toggle,
 :root[data-ui-style="pirate"] .floating-controls button { font-size: 15px; }
@@ -253,7 +250,6 @@ body {
    a touch more room. */
 :root[data-ui-style="bandit"] .project-name { font-size: 17px; }
 :root[data-ui-style="bandit"] .sidebar nav a > span { font-size: 14.5px; }
-:root[data-ui-style="bandit"] .phase-label { font-size: 13px; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel-2); padding: 1px 6px; border-radius: 4px; font-size: 12px; }
@@ -598,52 +594,56 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .flash-popup-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
 
 /* ---------- Phase bar ---------- */
+/* A fine line of phase icons directly on the page background: no panel, no text.
+   The title shows on hover (data-tooltip-compact, live.js). The bar is opaque so
+   content scrolls cleanly behind it. Its 66px height is what the sidebar and the
+   brand line up with, and centres the line on the floating controls. */
 .phase-bar {
-  /* Same colour as the page so there's no bar and no seam line — just a floating
-     pill of breadcrumbs sitting on the continuous background, matching the
-     floating sidebar. Stays opaque so content scrolls cleanly behind it.
-     overflow must stay visible: clipping it shears the pill's drop-shadow into a
-     hard horizontal line at the bar's bottom edge. The pill caps its own width
-     and scrolls internally, so nothing leaks horizontally. */
   position: sticky; top: 0; z-index: 40;
+  height: 66px;
+  display: flex; align-items: center; justify-content: center;
   background: var(--bg);
-  padding: 8px 24px;
-  overflow: visible;
+  padding: 0 24px;
 }
+/* Once content scrolls beneath it (live.js), a hairline and a soft shadow give
+   the bar a clear edge. Only over the content column: the sidebar never scrolls
+   under the bar, and the logo hangs below it, so a full-width line would cut
+   through the logo. The ends fade out in the column's side padding. */
+.phase-bar::after {
+  content: "";
+  position: absolute; top: 100%; left: 270px; right: 0;
+  height: 8px;
+  border-top: 1px solid var(--border-2);
+  background: linear-gradient(rgba(15, 23, 42, 0.07), transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+          mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.phase-bar.is-scrolled::after { opacity: 1; }
+:root[data-theme="dark"] .phase-bar::after { background: linear-gradient(rgba(0, 0, 0, 0.22), transparent); }
 .phase-bar-row {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) 22px;
   align-items: center;
-  gap: 6px;
-  /* A self-contained pill: hugs the breadcrumbs, centred, capped so it always
-     leaves room for the floating brand (left) and controls (right). When the
-     phases overflow the cap the row scrolls inside the pill. */
-  width: max-content;
-  max-width: min(760px, calc(100% - 400px));
-  margin: 0 auto;
+  gap: 4px;
+  /* Leaves room for the floating brand (left) and controls (right). When the
+     phases don't fit, the line scrolls inside the row. */
+  max-width: min(860px, calc(100% - 400px));
   min-width: 0;
-  background: var(--panel);
-  border: 1px solid var(--border-2);
-  border-radius: 999px;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.02) inset,
-    0 3px 9px rgba(0, 0, 0, 0.11),
-    0 1px 3px rgba(0, 0, 0, 0.07);
-  padding: 5px 12px;
 }
 @media (max-width: 600px) {
-  /* The brand name hides at this width, so the pill can reclaim the side room. */
+  /* The brand name hides at this width, so the line can reclaim the side room. */
   .phase-bar-row { max-width: calc(100% - 230px); }
 }
 .phase-bar-inner {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 2px 0;
+  padding: 3px;
   min-width: 0;
   scrollbar-width: none;
-  -ms-overflow-style: none;
-  scrollbar-color: transparent transparent;
   scroll-behavior: smooth;
 }
 .phase-bar-inner::-webkit-scrollbar { width: 0; height: 0; display: none; }
@@ -672,72 +672,26 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   pointer-events: none;
 }
 .phase-step {
-  display: flex; align-items: center; gap: 8px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  white-space: nowrap;
-  color: var(--muted);
-  text-decoration: none;
-  cursor: pointer;
-  transition: color 0.2s, background 0.2s;
-}
-.phase-step:hover { color: var(--text); text-decoration: none; }
-.phase-step:hover .phase-marker { border-color: var(--accent); }
-.phase-marker {
-  width: 26px; height: 26px;
-  border-radius: 50%;
+  flex: 0 0 26px;
+  height: 26px;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--panel-2);
-  border: 1px solid var(--border-2);
-  color: var(--muted);
-  transition: box-shadow 0.3s, background 0.3s, border-color 0.3s;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--muted) 75%, var(--bg));
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
-.phase-label { font-size: 12.5px; font-weight: 500; }
-
-/* Per-phase icon colors (future state) */
-.phase-step[data-phase="scope_definition"] .phase-marker { color: #a78bfa; }
-.phase-step[data-phase="reachability"] .phase-marker    { color: #38bdf8; }
-.phase-step[data-phase="initial_recon"] .phase-marker   { color: #22d3ee; }
-.phase-step[data-phase="recon"] .phase-marker           { color: #14b8a6; }
-.phase-step[data-phase="target_insights"] .phase-marker { color: #2dd4bf; }
-.phase-step[data-phase="modify_checklist"] .phase-marker { color: #a3e635; }
-.phase-step[data-phase="general_checks"] .phase-marker  { color: #84cc16; }
-.phase-step[data-phase="specific_checks"] .phase-marker { color: #f59e0b; }
-.phase-step[data-phase="free_testing"] .phase-marker    { color: #ec4899; }
-.phase-step[data-phase="attack_chaining"] .phase-marker { color: #fb7185; }
-.phase-step[data-phase="finishing_up"] .phase-marker    { color: #ef4444; }
-
-.phase-step.done { color: var(--ok); }
-.phase-step.done .phase-marker {
-  background: rgba(74,222,128,0.15);
-  border-color: rgba(74,222,128,0.5);
-  color: var(--ok);
-}
-.phase-step.active { color: var(--text); background: var(--chip); }
-.phase-step.active .phase-marker {
-  background: var(--panel);
+/* Progress reads from the line: thick up to the current phase, thin after it.
+   Blue is reserved for the phase in focus. Passed icons are full-strength text colour, upcoming ones faded. */
+.phase-step.done { color: var(--text); }
+.phase-step.active { color: var(--accent); }
+.phase-step.modify { color: var(--warn); }
+.phase-step:is(.active, .modify) {
   border-color: currentColor;
-  animation: phase-pulse 2.4s ease-in-out infinite;
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
-.phase-step.future { opacity: 0.75; }
-.phase-step.modify { color: #f59e0b; }
-.phase-step.modify .phase-marker {
-  background: rgba(245,158,11,0.12);
-  border-color: rgba(245,158,11,0.55);
-  color: #f59e0b;
-  animation: phase-pulse-modify 2.4s ease-in-out infinite;
-}
-
-@keyframes phase-pulse-modify {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(245,158,11,0.0);
-    filter: drop-shadow(0 0 0px #f59e0b);
-  }
-  50% {
-    box-shadow: 0 0 0 4px rgba(245,158,11,0.22), 0 0 18px 2px rgba(245,158,11,0.45);
-    filter: drop-shadow(0 0 6px #f59e0b);
-  }
-}
+.phase-step:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+.phase-step.future:hover { color: var(--text); }
+.phase-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 @keyframes phase-pulse {
   0%, 100% {
@@ -751,11 +705,10 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 }
 
 .phase-connector {
-  flex: 0 0 20px; height: 2px;
-  background: var(--border);
-  border-radius: 2px;
+  flex: 0 0 24px; height: 1px;
+  background: var(--border-2);
 }
-.phase-connector.done { background: rgba(74,222,128,0.55); }
+.phase-connector.done { height: 2px; background: var(--muted); }
 
 /* ---------- Layout ---------- */
 /* One continuous page background runs the full width; the sidebar is no longer a
@@ -940,34 +893,30 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 
 /* Live-activity mark: a small AI-agent (bot) icon, pushed to the right edge of
    the link, present only while an agent or oracle is active under that section.
-   The link's identity texture stays visible; the mark only clears a soft spot
-   right under itself (a radial fade of the link fill) so the icon reads cleanly
-   without wiping the pattern. Freshness is set by live.js from data-ts: within
+   The link's identity texture makes room for it (see .is-live::after below), so
+   the mark needs no backing of its own and sits cleanly on any row colour. The
+   negative margin keeps a live row as tall as the others. Freshness is set by live.js from data-ts: within
    5 min it glows (.is-fresh); from 5 to 30 min it fades steadily (opacity set
    inline by the script); after 30 min it's gone. Details — each agent and its
    last request — are on the hover card. */
 .nav-live {
   position: relative;
   z-index: 2;
-  margin-left: auto;
+  margin: -4px 0 -4px auto;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--ok);
-  cursor: help;
+  cursor: pointer;
   padding: 2px;
   border-radius: 50%;
   transition: opacity 0.6s ease;
-  /* Clear only the spot beneath the icon, fading back into the texture. */
-  background: radial-gradient(closest-side,
-              var(--panel) 62%, color-mix(in srgb, var(--panel) 55%, transparent) 86%, transparent);
 }
 .nav-live-main { position: relative; z-index: 1; display: inline-flex; }
 /* Several agents: a second bot peeks out behind, up and to the left. The count
    is never a number on the icon — one bot vs two is the only distinction; the
    exact number is on the hover card. */
-.nav-live.is-multi { background: none; }
 .nav-live-ghost {
   position: absolute; z-index: 0;
   left: -5px; top: -4px;
@@ -975,7 +924,7 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   opacity: 0.55;
 }
 /* The live mark takes the colour of the page it sits beside: each nav link
-   (and the Scope box) exposes that page's colour as --link-icon, so an agent on
+   exposes that page's colour as --link-icon, so an agent on
    Oracles glows violet, on Endpoints indigo, and so on. Beats `.sidebar nav a
    svg`, which would otherwise soften it toward --muted. Falls back to the green
    "active" colour anywhere --link-icon is not set. Both bots of the multi icon
@@ -1012,24 +961,34 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .nav-pop-card svg { flex: 0 0 auto; color: var(--pop-accent, var(--ok)); margin-top: 1px;
   filter: drop-shadow(0 0 3px color-mix(in srgb, var(--pop-accent, var(--ok)) 60%, transparent)); }
 .nav-pop-alias { font-size: 12.5px; font-weight: 600; color: var(--text); }
+/* Role beside the name, in the planner/worker colours of the sidebar menus. */
+.nav-pop-role {
+  --role: var(--muted);
+  margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+  font-size: 10px; font-weight: 600; white-space: nowrap;
+  color: var(--role); background: color-mix(in srgb, var(--role) 14%, transparent);
+}
+.nav-pop-role[data-role="planner"] { --role: var(--accent); }
+.nav-pop-role[data-role="worker"]  { --role: var(--ok); }
+.nav-pop-role[data-role="oracle"]  { --role: var(--ic-oracles); }
 .nav-pop-meta { font-size: 11px; color: var(--muted); margin-top: 1px; }
 .nav-pop-meta code {
   font-size: 10.5px; color: var(--text);
   background: color-mix(in srgb, var(--text) 9%, transparent);
   padding: 0 4px; border-radius: 4px;
 }
-/* The agent's last request: method + route template, then how long ago. */
+/* The agent's last request: how long ago, then method + route template. */
 .nav-pop-route {
-  font-size: 10.5px; margin-top: 3px;
-  display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap;
+  font-size: 10.5px; margin-top: 4px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
 }
 .nav-pop-route code {
   font-size: 10px; color: var(--text);
   background: color-mix(in srgb, var(--text) 8%, transparent);
   padding: 1px 5px; border-radius: 4px;
-  white-space: nowrap;
 }
 .nav-pop-ago { color: var(--muted); }
+.nav-pop-more { margin-top: 5px; font-size: 11px; }
 /* Each link has an identity color exposed via --link-icon. Icons show it
    at rest, softened toward --muted so the column stays calm, and go to the
    full color on hover or when the link is the current page (.active). */
@@ -1043,14 +1002,13 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
 .sidebar nav a[href$="/findings"]  { --link-icon: var(--ic-findings); }
 .sidebar nav a[href$="/deepdives"] { --link-icon: var(--ic-deepdives); }
 .sidebar nav a[href$="/oracles"]   { --link-icon: var(--ic-oracles); }
-/* The Scope box isn't a nav link, so give its live mark the scope colour. */
-.sidebar-info-title                { --link-icon: var(--ic-scope); }
 
 .sidebar nav a svg { color: color-mix(in srgb, var(--link-icon) 74%, var(--muted)); }
-/* The checklist/endpoints links each carry a small texture patch on the
+/* The workflow/checklist/endpoints/deepdives links each carry a small texture patch on the
    right — a hint of the page's visual identity rather than a full row
    background. The patch lives in ::after, is fade-masked into the link
    so it dissolves softly toward the label, and lifts on hover/active. */
+.sidebar nav a[href$="/workflow"]::after,
 .sidebar nav a[href$="/checklist"]::after,
 .sidebar nav a[href$="/endpoints"]::after,
 .sidebar nav a[href$="/deepdives"]::after {
@@ -1064,6 +1022,14 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   -webkit-mask-image: linear-gradient(to left, #000 55%, transparent);
           mask-image: linear-gradient(to left, #000 55%, transparent);
   transition: opacity 0.15s ease;
+}
+/* Workflow: small arrows pointing onward, one phase after another. */
+.sidebar nav a[href$="/workflow"]::after {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='10' fill='none' stroke='%23ffffff' stroke-opacity='0.32' stroke-width='0.8' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3l2 2-2 2'/></svg>");
+  background-size: 14px 10px;
+}
+:root[data-theme="light"] .sidebar nav a[href$="/workflow"]::after {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='10' fill='none' stroke='%231e2846' stroke-opacity='0.40' stroke-width='0.8' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3l2 2-2 2'/></svg>");
 }
 .sidebar nav a[href$="/checklist"]::after {
   background-image:
@@ -1093,6 +1059,29 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
     linear-gradient(rgba(30,40,70,0.24) 1px, transparent 1px),
     linear-gradient(90deg, rgba(30,40,70,0.24) 1px, transparent 1px);
 }
+/* While an agent is active here, the texture makes room for its mark: a soft
+   hole opens around it (wider for the two-bot mark). */
+.sidebar nav a.is-live::after {
+  --mark-x: calc(100% - 15px); --mark-r: 11px;
+  -webkit-mask-image: linear-gradient(to left, #000 55%, transparent),
+    radial-gradient(circle at var(--mark-x) 50%, transparent var(--mark-r), #000 calc(var(--mark-r) + 4px));
+          mask-image: linear-gradient(to left, #000 55%, transparent),
+    radial-gradient(circle at var(--mark-x) 50%, transparent var(--mark-r), #000 calc(var(--mark-r) + 4px));
+  -webkit-mask-composite: source-in;
+          mask-composite: intersect;
+}
+.sidebar nav a.is-live:has(.is-multi)::after { --mark-x: calc(100% - 17px); --mark-r: 13px; }
+/* The workflow's arrows are too sparse for a hole: a single row of them leads
+   up to the mark instead. */
+.sidebar nav a.is-live[href$="/workflow"]::after {
+  right: 35px; width: 42px;
+  background-repeat: repeat-x;
+  background-position: right center;
+  -webkit-mask-image: linear-gradient(to left, #000 40%, transparent);
+          mask-image: linear-gradient(to left, #000 40%, transparent);
+}
+.sidebar nav a[href$="/workflow"]:hover::after,
+.sidebar nav a[href$="/workflow"].active::after,
 .sidebar nav a[href$="/checklist"]:hover::after,
 .sidebar nav a[href$="/checklist"].active::after,
 .sidebar nav a[href$="/endpoints"]:hover::after,
@@ -1151,8 +1140,6 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   align-items: center;
   justify-content: center;
   gap: 7px;
-  width: 100%;
-  margin-bottom: 12px;
   padding: 7px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1161,13 +1148,29 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   font-size: 12px;
   font-weight: 600;
 }
+.sidebar-api-link svg { flex: none; width: 15px; height: 15px; }
+.sidebar-api-link.active { color: var(--text); border-color: var(--accent); }
+.sidebar-docs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.sidebar-foot-row { display: flex; align-items: stretch; gap: 6px; }
+.sidebar-signout {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.sidebar-signout:hover { color: var(--text); border-color: var(--accent); }
 .sidebar-api-link:hover {
   color: var(--text);
   border-color: var(--accent);
   text-decoration: none;
 }
 .sidebar-copy-btn {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel-2);
@@ -1183,6 +1186,7 @@ main.content.landing-core { max-width: 560px; padding-top: 96px; }
   line-height: 1.35;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
+.sidebar-copy-btn svg { flex: none; }
 .sidebar-copy-btn span {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1641,14 +1645,6 @@ main.content:has(.floating-advance) { padding-bottom: 110px; }
 .panel h2 { margin: 0 0 12px; font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase; }
 .panel h3 { margin: 20px 0 10px; font-size: 14px; font-weight: 600; }
 
-.opdoc-list { list-style: none; margin: 0; padding: 0; }
-.opdoc-row { display: grid; grid-template-columns: 120px minmax(200px, 1fr) 1.6fr; gap: 14px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--border); }
-.opdoc-row:first-child { border-top: none; }
-.opdoc-methods { display: flex; gap: 4px; flex-wrap: wrap; }
-.opdoc-method { font-weight: 700; }
-.opdoc-action { color: var(--accent); }
-.opdoc-path { font-size: 12px; word-break: break-all; }
-.opdoc-desc { font-size: 12px; }
 
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
@@ -2464,6 +2460,21 @@ table.list tr.sub td.indent { padding-left: 22px; color: var(--muted); }
   opacity: 0.14;
 }
 
+/* Endpoints and deepdives swap the stripes for their own sidebar texture (dots,
+   graph-paper grid). Both cover less area than stripes, so run stronger. */
+.filter-texture-dots .check-filter-stat.filtered::after {
+  background-image: radial-gradient(currentColor 1px, transparent 1px);
+  background-size: 7px 7px;
+  opacity: 0.45;
+}
+.filter-texture-grid .check-filter-stat.filtered::after {
+  background-image:
+    linear-gradient(currentColor 1px, transparent 1px),
+    linear-gradient(90deg, currentColor 1px, transparent 1px);
+  background-size: 7px 7px;
+  opacity: 0.25;
+}
+
 /* Fold / Sort action panels — same shell, just an icon + label, no count. */
 .check-action-stat { min-width: clamp(78px, 8vw, 104px); justify-content: flex-end; }
 /* Toggled on: the grey left border turns black — never the reserved blue. */
@@ -2845,8 +2856,8 @@ table.list tr.status-row-not_applicable td:first-child { border-left: 3px solid 
 .done-at-stamp svg { opacity: 0.7; flex: none; }
 .check-row-main .done-at-stamp { margin-left: auto; }
 
-/* Agent attribution chips (project_base.html agent_tags macro): who is working
-   on an item (focused_by, accent) and who finished it (done_by, green). */
+/* Agent attribution chips (project_base.html done_tag macro): who finished an
+   item. Who is working on one is the .focus-mark. */
 .agent-tag {
   display: inline-flex;
   align-items: center;
@@ -2862,7 +2873,6 @@ table.list tr.status-row-not_applicable td:first-child { border-left: 3px solid 
   letter-spacing: 0.02em;
 }
 .agent-tag svg { flex: none; opacity: 0.9; }
-.agent-tag--focused { color: var(--accent); border-color: rgba(28,156,236,0.45); background: rgba(28,156,236,0.10); }
 .agent-tag--done { color: var(--ok); border-color: rgba(74,222,128,0.40); background: rgba(74,222,128,0.10); }
 .scope-head-meta {
   display: inline-flex;
@@ -3209,8 +3219,17 @@ table.list tr.status-row-not_applicable td:first-child { border-left: 3px solid 
 .stage-steps li.step-row { flex-direction: column; align-items: stretch; min-width: 0; transition: background 0.12s; }
 /* Hover tint so long step lists feel responsive — only in the active phase;
    done/future phases stay static. A touch darker grey on hover. */
-.stage-card.active .stage-steps li.step-row:not(.disabled-step):hover { background: var(--chip); }
-:root[data-theme="light"] .stage-card.active .stage-steps li.step-row:not(.disabled-step):hover { background: #e2e6ef; }
+.stage-card.active .stage-steps li.step-row:not(.disabled-step):hover { background-color: var(--chip); }
+:root[data-theme="light"] .stage-card.active .stage-steps li.step-row:not(.disabled-step):hover { background-color: #e2e6ef; }
+/* Workflow texture: faint onward arrows, only on the steps of the current phase.
+   Check rows shown there keep their own stripes (set with !important). */
+.stage-card.active .stage-steps li.step-row:not(.disabled-step) {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='10' fill='none' stroke='%23ffffff' stroke-opacity='0.06' stroke-width='0.8' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3l2 2-2 2'/></svg>");
+  background-size: 14px 10px;
+}
+:root[data-theme="light"] .stage-card.active .stage-steps li.step-row:not(.disabled-step) {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='10' fill='none' stroke='%231e2846' stroke-opacity='0.075' stroke-width='0.8' stroke-linecap='round' stroke-linejoin='round'><path d='M6 3l2 2-2 2'/></svg>");
+}
 .stage-steps li.step-row.locked { opacity: 0.72; }
 /* Current-step marker: a small grey arrow pointing at the step the resolver
    says to work on next, mirroring the active-page triangle in the sidebar. Sits
@@ -3311,6 +3330,26 @@ table.list tr.status-row-not_applicable td:first-child { border-left: 3px solid 
   .stage-steps li.step-row > .step-row-main { flex-wrap: wrap; }
   .step-zone + .step-zone { border-left: none; padding-left: 0; }
 }
+
+/* Focused-by mark (focus_mark macro): the sidebar's agent bot in the page's
+   colour, pinned to the top-right corner of the "focused" state. */
+.focus-mark {
+  position: absolute; top: -9px; right: -8px; z-index: 3;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%;
+  color: var(--mark, var(--ok));
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--mark, var(--ok)) 55%, transparent);
+  cursor: pointer;
+}
+.focus-mark svg { width: 12px; height: 12px; }
+.focus-mark--inline { position: static; flex: none; }
+.step-fsm-form, .focus-mark-host, .fsm-node.s-focused { position: relative; }
+.focus-mark-host { display: inline-flex; }
+body[data-section="workflow"]  .focus-mark { --mark: var(--ic-workflow); }
+body[data-section="checklist"] .focus-mark { --mark: var(--ic-checklist); }
+body[data-section="endpoints"] .focus-mark { --mark: var(--ic-endpoints); }
+body[data-section="deepdives"] .focus-mark { --mark: var(--ic-deepdives); }
 
 /* Compact step state machine — reuses .fsm-node / .fsm-arrow from the endpoint FSM.
    Linear path (pending -> focused) then a fork into one "ending" control whose two
@@ -3472,6 +3511,8 @@ body.js-tooltips [data-tooltip]::after { display: none !important; }
   transition: opacity 0.1s ease;
 }
 .rich-tooltip[data-visible="true"] { opacity: 1; }
+/* One short label (phase icons): sized to its text, centred on the icon. */
+.rich-tooltip.is-compact { min-width: 0; padding: 4px 10px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .rich-tooltip strong { color: var(--accent); font-weight: 600; }
 .rich-tooltip strong + br + strong { margin-top: 6px; }
 
@@ -4343,7 +4384,7 @@ details.endpoint-card.deepdive-card {
   color: var(--text);
 }
 .dd-node-flag { margin-left: auto; font-weight: 500; text-transform: none; letter-spacing: 0; }
-.dd-node-head .agent-tag { margin-left: auto; }
+.dd-node-head .focus-mark { margin-left: auto; }
 .dd-node-head .dd-log-btn { margin-left: auto; }
 .dd-node-flag + .dd-log-btn { margin-left: 6px; }
 .dd-node-text {
@@ -4529,106 +4570,161 @@ details.endpoint-card.deepdive-card {
 }
 
 
-/* Agent API docs: a small menu that opens upward from the sidebar foot —
-   planner docs, worker docs, or every call. */
-.sidebar-api-menu { position: relative; margin-bottom: 12px; }
-.sidebar-api-menu > summary.sidebar-api-link { margin-bottom: 0; list-style: none; cursor: pointer; user-select: none; }
-.sidebar-api-menu > summary::-webkit-details-marker { display: none; }
-.sidebar-api-menu > summary::marker { content: ""; }
-.sidebar-api-menu[open] > summary.sidebar-api-link { color: var(--text); border-color: var(--accent); }
-.sidebar-api-chevron { opacity: 0.7; transition: transform 0.15s ease; }
-.sidebar-api-menu:not([open]) .sidebar-api-chevron { transform: rotate(180deg); }
-.sidebar-api-pop {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(100% + 6px);
-  z-index: 30;
-  display: grid;
-  gap: 1px;
-  padding: 4px;
-  background: var(--panel);
-  border: 1px solid var(--border-2);
-  border-radius: 10px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
-  animation: sidebar-api-pop-in 0.14s ease-out;
+/* ---------- API, Agent guide, Agent logs ---------- */
+.api-method {
+  flex: none;
+  min-width: 52px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font: 700 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.3px;
+  text-align: center;
+  color: var(--verb);
+  background: color-mix(in srgb, var(--verb) 13%, transparent);
 }
-@keyframes sidebar-api-pop-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-.sidebar-api-pop a {
+.api-verb { color: var(--verb); font-weight: 700; }
+.is-get { --verb: var(--sp-blue); }
+.is-post { --verb: var(--sp-green); }
+.is-put, .is-patch { --verb: var(--sp-orange); }
+.is-delete { --verb: var(--sp-red); }
+
+/* The API page: one card per page of the UI, one row per call. */
+.api-bar { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+.api-grid { columns: 440px; column-gap: 18px; }
+.api-group.panel { margin: 0 0 18px; padding: 16px 10px 8px; break-inside: avoid; }
+.api-group h2 { margin: 0 8px 8px; font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--text); }
+.api-group h2 svg { flex: none; color: var(--group-ink); }
+.api-group h2, .api-group h2 a { display: flex; align-items: center; gap: 8px; }
+.api-group h2 a { color: inherit; text-decoration: none; }
+.api-group h2 a:hover { color: var(--accent); }
+.api-row {
   display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 6px 8px;
-  border-radius: 7px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
   color: var(--text);
   text-decoration: none;
 }
-.sidebar-api-pop a:hover,
-.sidebar-api-pop a:focus-visible { background: var(--panel-2); text-decoration: none; outline: none; }
-.sap-badge {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  font-size: 10.5px;
-  font-weight: 700;
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-}
-.sap-planner { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.sap-worker { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
-.sap-both { color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); }
-.sap-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.sap-text b { font-size: 12px; font-weight: 600; }
-.sap-text small { font-size: 10.5px; color: var(--muted); }
+.api-row:hover { background: color-mix(in srgb, var(--group-ink) 9%, transparent); text-decoration: none; }
+.api-row .api-method { margin-top: 2px; }
+.api-row-main { flex: 1 1 auto; min-width: 0; }
+.api-row code { padding: 0; border: 0; background: none; font-size: 12px; overflow-wrap: anywhere; }
+.api-row small { display: block; margin-top: 1px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.api-by { flex: none; padding: 1px 7px; border: 1px solid var(--border-2); border-radius: 999px; font-size: 10.5px; color: var(--muted); }
 
-.sidebar-api-link.active { color: var(--text); border-color: var(--accent); }
-
-/* ---------- Agent guide (GET /api/v1/help, rendered) ---------- */
-.guide-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  margin-bottom: 18px;
+/* One call: a panel from the right, over the list. */
+.api-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(760px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  margin: 0;
+  padding: 24px 28px 40px;
+  overflow-y: auto;
+  border: 0;
+  border-left: 1px solid var(--border-2);
+  background: var(--panel);
+  color: var(--text);
 }
-.guide-roles a.dd-seg-btn { text-decoration: none; }
-.guide-toc { display: flex; flex-wrap: wrap; gap: 6px; }
-.guide-toc a {
-  font-size: 11.5px;
+.api-drawer::backdrop { background: rgba(0, 0, 0, 0.45); }
+.api-drawer-close {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
   color: var(--muted);
-  padding: 3px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  text-decoration: none;
-  transition: color 0.15s, border-color 0.15s;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
 }
-.guide-toc a:hover { color: var(--text); border-color: var(--accent); text-decoration: none; }
-.guide-section { scroll-margin-top: 90px; }
-.guide-section h2 { margin: 0 0 12px; }
-.guide-text { max-width: 78ch; font-size: 13.5px; line-height: 1.65; color: var(--text); }
-.guide-text p { margin: 0 0 10px; }
-.guide-text ul, .guide-text ol { margin: 0 0 12px; padding-left: 22px; }
-.guide-text li { margin: 4px 0; }
+.api-drawer-close:hover { color: var(--text); background: var(--panel-2); }
+.api-call-head { display: flex; align-items: flex-start; gap: 12px; padding-right: 40px; }
+.api-call-head .api-method { margin-top: 3px; font-size: 12px; }
+.api-call-head h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.5; }
+.api-call-head code { padding: 0; border: 0; background: none; font-size: inherit; overflow-wrap: anywhere; }
+.api-call-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 16px 0; }
+.api-call-text { max-width: 72ch; font-size: 13.5px; line-height: 1.65; }
+.api-call-text p { margin: 0 0 10px; }
+.api-drawer h3 { margin: 24px 0 6px; font-size: 14px; }
+.api-drawer h3 small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.api-table { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 1.5; }
+.api-table th { padding: 4px 12px 6px 0; text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.api-table td { padding: 8px 12px 8px 0; vertical-align: top; border-top: 1px solid var(--border); }
+.api-table td:first-child { width: 30%; overflow-wrap: anywhere; }
+.api-table td:first-child code { padding: 0; border: 0; background: none; font-size: 12px; }
+.api-type { width: 20%; color: var(--muted); overflow-wrap: anywhere; }
+.api-type small { display: block; font-size: 11px; }
+.api-required { display: block; font-size: 10.5px; color: var(--sp-red); }
+.api-row small code { font-size: 11px; }
+.api-call-text code, .api-table td:last-child code { font-size: 0.9em; overflow-wrap: anywhere; }
+.api-values code { display: inline-block; margin: 3px 2px 0 0; font-size: 11px; }
+
+/* Agent guide: help.md and the skills, as a page to read. */
+.guide-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.guide-tabs a {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+.guide-tabs a:hover { border-color: var(--accent); text-decoration: none; }
+.guide-tabs a.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.guide-tabs b { font-size: 13px; font-weight: 600; }
+.guide-tabs small { font-size: 11px; color: var(--muted); }
+.guide-layout { display: grid; grid-template-columns: 190px minmax(0, 860px); gap: 26px; align-items: start; }
+.guide-toc { position: sticky; top: 96px; max-height: calc(100vh - 120px); overflow-y: auto; display: flex; flex-direction: column; }
+.guide-toc a {
+  padding: 4px 12px;
+  border-left: 2px solid var(--border);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  text-decoration: none;
+}
+.guide-toc a.is-sub { padding-left: 24px; font-size: 12px; }
+.guide-toc a:hover { color: var(--text); text-decoration: none; }
+.guide-toc a.is-on { color: var(--text); border-left-color: var(--accent); }
+.guide-page.panel { padding: 32px 40px 28px; }
+.guide-lead { max-width: 70ch; margin: 0 0 26px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.guide-section + .guide-section { margin-top: 38px; }
+.guide-section, .guide-text h3 { scroll-margin-top: 96px; }
+.guide-section h2 { margin: 0 0 12px; font-size: 21px; font-weight: 650; letter-spacing: 0; line-height: 1.3; text-transform: none; color: var(--text); }
+.guide-text { max-width: 74ch; font-size: 14.5px; line-height: 1.7; color: var(--text); }
+.guide-text p { margin: 0 0 12px; }
+.guide-text ul, .guide-text ol { margin: 0 0 14px; padding-left: 22px; }
+.guide-text li { margin: 7px 0; }
+.guide-text li::marker { color: var(--accent); }
 .guide-text li > p { margin: 0 0 6px; }
 .guide-text li > ul, .guide-text li > ol { margin: 6px 0 4px; }
-.guide-text h3 { font-size: 13px; margin: 16px 0 8px; }
-.guide-text strong { color: var(--text); font-weight: 650; }
+.guide-text h3 { margin: 28px 0 8px; font-size: 16px; }
+.guide-text strong { font-weight: 650; }
 .guide-text code {
-  font-size: 12px;
   padding: 1px 5px;
+  border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--panel-2);
-  border: 1px solid var(--border);
+  font-size: 0.87em;
+  overflow-wrap: anywhere;
 }
+.guide-text code.is-word { white-space: nowrap; }
 .guide-text a { color: var(--accent); overflow-wrap: anywhere; }
+.guide-text a.guide-call-link { color: inherit; text-decoration: none; }
+.guide-text a.guide-call-link:hover code { border-color: var(--accent); }
+.guide-listing { margin: 0; font-size: 14px; color: var(--muted); }
 .guide-code {
-  margin: 4px 0 14px;
+  margin: 6px 0 16px;
   padding: 12px 14px;
   background: var(--panel-2);
   border: 1px solid var(--border);
@@ -4636,25 +4732,69 @@ details.endpoint-card.deepdive-card {
   overflow-x: auto;
 }
 .guide-code code { padding: 0; border: 0; background: none; font-size: 12px; line-height: 1.6; }
-.guide-calls-note { margin: 12px 0 0; }
-.guide-group {
-  margin: 18px 0 4px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
+@media (max-width: 1100px) {
+  .guide-layout { grid-template-columns: minmax(0, 1fr); }
+  .guide-toc { position: static; max-height: none; flex-flow: row wrap; }
+  .guide-toc a, .guide-toc a.is-sub { padding: 4px 10px; border-left-width: 0; }
+  .guide-page.panel { padding: 22px 20px; }
 }
-.guide-call .opdoc-desc { display: flex; flex-direction: column; gap: 3px; }
-.guide-query { color: var(--muted); }
-.guide-io {
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.guide-io b { color: var(--text); font-weight: 600; margin-right: 4px; }
 
+/* Agent logs: one line per action. */
+.log-agents { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.log-agent {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: none;
+}
+.log-agent:hover { border-color: var(--accent); text-decoration: none; }
+.log-agent.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.log-agent b { font-weight: 600; }
+.log-agent .nav-pop-role { margin-left: 0; }
+.log-agent small { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.log-show { background: var(--panel); }
+.log-show a.dd-seg-btn { text-decoration: none; }
+.log-day { margin: 24px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.log-list {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.log-row {
+  display: grid;
+  grid-template-columns: 62px auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 14px;
+  padding: 6px 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.log-row:not(:has(.log-who)) { grid-template-columns: 62px minmax(0, 1fr); }
+.log-row:hover { background: var(--panel-2); }
+.log-row.is-read { color: var(--muted); }
+.log-row time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.log-who { width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+.log-what { min-width: 0; overflow-wrap: anywhere; }
+.log-what > a { font-weight: 600; color: var(--group-ink); }
+.log-what p { margin: 6px 0; }
+.log-command > summary { cursor: pointer; list-style: none; }
+.log-command > summary::-webkit-details-marker { display: none; }
+.log-command > summary code { font-size: 12px; }
+.log-command .guide-code { margin: 8px 0; }
+.log-command .guide-code code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-outcome { margin-left: 6px; font-size: 12.5px; color: var(--muted); }
+.log-outcome.is-refused, .log-outcome.is-failed { color: var(--sp-red); }
+.log-empty p { margin: 0; color: var(--muted); }
+.log-more { margin: 16px 0 0; text-align: center; }
 
 /* Delete project: type "delete <name>" to confirm. */
 .delete-project-modal { max-width: 460px; }
@@ -4738,10 +4878,9 @@ a.pill.evidence-artifact { font-style: italic; }
   border-color: color-mix(in srgb, var(--wf) 70%, white) !important;
 }
 :root[data-theme="dark"] .finding-card .finding-sev { background: color-mix(in srgb, currentColor 11%, transparent); }
-:root[data-theme="dark"] .sap-badge:not(.sap-both) { background: color-mix(in srgb, currentColor 10%, transparent); }
 :root[data-theme="dark"] :is(
   .status-not_applicable, .status-out_of_scope, .pill.endpoint-status-pill-out_of_scope,
-  .stage-card.done, .stage-card.future, .phase-step.future,
+  .stage-card.done, .stage-card.future,
   .stage-steps li.step-row.locked, .step-finish-btn, .step-log-btn,
   .fsm-branch, .step-lock-ico, .phase-scroll, .agent-tag-role, .cl-src-no,
   .deepdive-card.dd-status-dismissed
@@ -4758,7 +4897,7 @@ a.pill.evidence-artifact { font-style: italic; }
 :root[data-theme="dark"] .workflow-type-web_application { background: color-mix(in srgb, currentColor 8%, transparent); }
 /* Phase hues are fixed values shared with light mode: lift them here. */
 :root[data-theme="dark"] :is(.dp-num, .dp-step-no) { color: color-mix(in srgb, var(--c) 55%, white); }
-:root[data-theme="dark"] :is(.stage-marker .stage-num, .stage-marker .stage-icon, .phase-marker > *) { color: color-mix(in srgb, currentColor 55%, white); opacity: 1; }
+:root[data-theme="dark"] :is(.stage-marker .stage-num, .stage-marker .stage-icon) { color: color-mix(in srgb, currentColor 55%, white); opacity: 1; }
 :root[data-theme="dark"] .effort-option[aria-disabled="true"] { opacity: 0.85; }
 :root[data-theme="dark"] .pill.dd-status-pill-active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 

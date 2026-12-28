@@ -75,6 +75,9 @@
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       </button>
     </div>
+    {% if r.deepdive_decision and r.status in ('vulnerable', 'warning') %}
+    <p class="muted small deepdive-decision"><b>Deepdive: {{ 'yes' if r.deepdive_decision.start else 'no' }}.</b> {{ r.deepdive_decision.reason }}</p>
+    {% endif %}
     <div class="step-notes-editor row-editor" hidden>
       <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-notes-form">
         <input type="hidden" name="return_to" value="endpoints">
@@ -129,7 +132,7 @@
 </section>
 {% else %}
 <div class="checklist-toolbar endpoints-toolbar">
-  <div class="check-filter-stats endpoint-filter-stats" aria-label="Filter by status">
+  <div class="check-filter-stats endpoint-filter-stats filter-texture-dots" aria-label="Filter by status">
     {% for s in ['vulnerable','todo','focused','tested','out-of-scope'] %}
       <div class="check-filter-stat f-{{ s }}" data-status="{{ s }}" role="button" tabindex="0" aria-pressed="false" title="Show only {{ s }} endpoints">
         <div class="check-filter-stat-icon">{{ endpoint_status_icon(s) }}</div>
@@ -200,7 +203,7 @@
               </div>
               <div class="endpoint-summary-meta">
                 <span class="pill">{{ a.type }}</span>
-                <span class="pill endpoint-status-pill endpoint-status-pill-{{ endpoint_status | replace('-', '_') }}">{{ endpoint_status }}</span>
+                <span class="pill endpoint-status-pill endpoint-status-pill-{{ endpoint_status | replace('-', '_') }}">{{ endpoint_status }}</span>{% if endpoint_status == 'focused' %}{{ focus_mark(a.focused_by, inline=True) }}{% endif %}
                 {{ runs_control(url_for('web.set_endpoint_runs', endpoint_id=a.id), a.get('runs', 1), a.get('runs_completed', 0), {'return_to': url_for('web.endpoints') ~ '#endpoint-' ~ a.id}, 'endpoint') }}
                 {% if endpoint_status == 'tested' and a.tested_at %}
                   <span class="done-at-stamp" title="Tested">
@@ -212,7 +215,7 @@
                 <button type="button" class="copy-icon-btn endpoint-copy-btn" data-copy-text="{{ a.name }}" aria-label="Copy endpoint {{ a.name }}">
                   <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="9" y="9" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                 </button>
-                {{ agent_tags(a.focused_by, a.done_by) }}
+                {{ done_tag(a.done_by) }}
                 {% set ep_facts = deepdive_facts.get(a.id, []) %}
                 {% if ep_facts %}<span class="pill ep-dd-pill" data-tooltip="Deepdive facts about this endpoint">{{ ep_facts | length }} fact{{ '' if ep_facts | length == 1 else 's' }}</span>{% endif %}
                 <span class="muted small">{{ recorded.count }}/{{ total }} checks recorded</span>
@@ -256,7 +259,7 @@
                   <span class="fsm-mini">needs group</span>
                   <svg class="fsm-arrow" viewBox="0 0 38 16" width="38" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="8" x2="31" y2="8"/><polyline points="12 3 6 8 12 13"/><polyline points="26 3 32 8 26 13"/></svg>
                 </span>
-                <span class="fsm-node s-focused{% if endpoint_status == 'focused' %} is-current{% endif %}"><svg class="fsm-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/></svg><span>focused</span></span>
+                <span class="fsm-node s-focused{% if endpoint_status == 'focused' %} is-current{% endif %}"><svg class="fsm-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/></svg><span>focused</span>{% if endpoint_status == 'focused' %}{{ focus_mark(a.focused_by) }}{% endif %}</span>
                 <svg class="fsm-arrow" viewBox="0 0 34 16" width="34" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" y1="8" x2="29" y2="8"/><polyline points="23 3 30 8 23 13"/></svg>
                 {% if testing_view and not testing_view.checks_adjusted %}
                 <span class="fsm-stage is-current fsm-stage-action">

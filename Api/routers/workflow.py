@@ -42,20 +42,21 @@ from ..schemas import (
     StepObservation,
     StepRef,
     StepDetailResponse,
-    FinishStepResponse,
+    StepUpdateResponse,
     NowResponse,
-    NextStepView,
+    NextAction,
 )
+from ..hints import suggest
 from .._common import (
     _step_id,
     _auto_focus_step,
     _finish_gating,
-    _update_notes_hint,
-    _optional_notes_hint,
-    _notes_gate,
-    _optional_notes_gate,
+    _notes_applied,
+    _notes_gate_if,
     _guard_observation_overwrite,
+    _held_check_next,
     _read_raw_capture_upload,
+    _next_action_for_step,
     next_step_to_action,
 )
 
@@ -331,7 +332,6 @@ def advance_workflow(
     return AdvancePhaseResponse(
         current_phase=p.current_phase,
         advanced=p.current_phase != before,
-        update_notes=_optional_notes_hint(p),
         looped=bool(p.run_notice),
         run_notice=p.run_notice,
     )
@@ -408,11 +408,12 @@ def workflow_now(
         )
 
     ns = p.resolve_next_step(wf)
-    next_step = NextStepView(
-        kind=ns.kind, phase_id=ns.phase_id, label=ns.label,
-        target=ns.target, waiting_on=ns.waiting_on, remaining=ns.remaining,
-    )
-    next_action = next_for_role(agent.role, ns, next_step_to_action(ns, p, wf), wf)
+    # A check this agent already holds comes before the project-wide next step.
+    next_action = _held_check_next(p, agent)
+    if next_action is None:
+        next_action = next_step_to_action(ns, p, wf)
+        if next_action.action != "wait_for_checks":  # no free check to start a worker for
+            next_action = next_for_role(agent.role, ns, next_action, wf)
 
     for step in phase.get("steps", []):
         sid = _step_id(step)
@@ -432,7 +433,6 @@ def workflow_now(
             step=entry,
             can_finish=can_finish,
             missing=missing,
-            next_step=next_step,
             next=next_action,
         )
 
@@ -441,7 +441,6 @@ def workflow_now(
         phase_id=phase["id"],
         phase_complete=True,
         step=None,
-        next_step=next_step,
         next=next_action,
     )
 
@@ -517,7 +516,27 @@ def _next_step_in_phase(project, workflow, phase: dict, after_step_id: str) -> t
     return None
 
 
-def _update_step_entry(project, workflow, phase: dict, step: dict, step_id: str, body: BulkStepUpdateRequest, agent: Agent) -> StepEntry:
+def _step_loop_next(project, workflow, phase: dict, step: dict, agent: Agent) -> NextAction:
+    """The next call after a step was written: the same step while this agent
+    still holds it, otherwise what /workflow/now would say to this agent."""
+    state = project.get_step_state(phase["id"], _step_id(step), workflow=workflow)
+    if state.get("status") == "focused" and (state.get("focused_by") or {}).get("id") == agent.id:
+        action = _next_action_for_step(project, workflow, phase, step, state)
+    else:
+        action = _held_check_next(project, agent)
+        if action is None:
+            ns = project.resolve_next_step(workflow)
+            action = next_step_to_action(ns, project, workflow)
+            if action.action != "wait_for_checks":
+                action = next_for_role(agent.role, ns, action, workflow)
+    if agent.role == "planner" and "command_log" in (action.example_body or {}):
+        # Planners never send one (see check_step_command_log).
+        action = action.model_copy(update={
+            "example_body": {k: v for k, v in action.example_body.items() if k != "command_log"}})
+    return action
+
+
+def _update_step_entry(project, workflow, phase: dict, step: dict, step_id: str, body: BulkStepUpdateRequest, agent: Agent) -> StepUpdateResponse:
     # Roles (X-Agent-Role): steps are open to both roles, but planners never
     # send a command_log (that records testing).
     check_step_command_log(agent.role, bool(getattr(body, "command_log", None)))
@@ -546,14 +565,13 @@ def _update_step_entry(project, workflow, phase: dict, step: dict, step_id: str,
     # requires notes; other writes accept an optional diff. The gate rolls the
     # notes edit back if the step update fails.
     terminal = body.status in ("done", "skipped")
-    gate = _notes_gate if (terminal and project.notes_required) else _optional_notes_gate
 
     # Focus is mandatory before any result write; the gate lives in the domain
     # (project.update_workflow_step / add_workflow_step_evidence) so it applies to
     # the operator UI too. For agents, the first result write claims a pending
     # step automatically (refused if the agent already holds another step).
     try:
-        with gate(project, getattr(body, "notes_old_string", None), getattr(body, "notes_new_string", None)):
+        with _notes_gate_if(project, terminal, body):
             if body.status in (None, "done", "skipped") and (body.status or body.observations is not None):
                 _auto_focus_step(project, workflow, phase["id"], step_id, agent)
             state = project.update_workflow_step(
@@ -572,23 +590,20 @@ def _update_step_entry(project, workflow, phase: dict, step: dict, step_id: str,
     if command_log:
         project.append_step_command_log(phase["id"], step_id, command_log, agent=agent.tag())
 
-    return StepEntry(
+    return StepUpdateResponse(
+        next=_step_loop_next(project, workflow, phase, step, agent),
+        # Per phase, not per step: most steps show no weakness.
+        suggestions=suggest(f"step_{body.status}", project, agent, phase["id"],
+                            noted=_notes_applied(body) or body.no_new_notes) if terminal else [],
         step_id=step_id,
         phase_id=phase["id"],
-        check_id=None,
-        title=_step_title(step, step_id),
-        scope=step.get("scope", "global"),
         status=state.get("status", "pending"),
         finished=bool(state.get("finished")),
-        observations=state.get("observations", ""),
-        raw_captures=list(state.get("evidence", []) or []),
-        ts=state.get("ts"),
-        focused_by=state.get("focused_by"),
-        done_by=state.get("done_by"),
+        observations=(state.get("observations") or None) if body.observations is None else None,
     )
 
 
-@router.put("/workflow/phases/{phase_id}/steps/{step_id}", response_model=StepEntry)
+@router.put("/workflow/phases/{phase_id}/steps/{step_id}", response_model=StepUpdateResponse, response_model_exclude_none=True)
 def update_phase_step(
     phase_id: str,
     step_id: str,
@@ -601,8 +616,9 @@ def update_phase_step(
     Writing observations or a done|skipped status to an unfocused step is rejected
     409 `step_not_focused`. Setting status=done|skipped IS the commit: it marks the
     step `finished` (requires observations; carries `command_log` and, when
-    notes_required, a notes diff) and /workflow/now moves to the next step — there
-    is no separate finish call. Setting status back to a non-terminal value clears
+    notes_required, a notes diff or `no_new_notes=true`) and /workflow/now moves to
+    the next step, which `next` in this response names already — there is no
+    separate finish call. Setting status back to a non-terminal value clears
     the `finished` flag."""
     p = service.current
     wf = service.workflow_for(p)
@@ -612,7 +628,7 @@ def update_phase_step(
     return entry
 
 
-@router.put("/workflow/{workflow_id}/step/{step_id}", response_model=StepEntry)
+@router.put("/workflow/{workflow_id}/step/{step_id}", response_model=StepUpdateResponse, response_model_exclude_none=True)
 def update_workflow_step(
     workflow_id: str,
     step_id: str,

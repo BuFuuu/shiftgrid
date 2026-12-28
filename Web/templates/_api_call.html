@@ -1,0 +1,47 @@
+{# One API call with all its details; loaded into the panel on the API page. #}
+{% macro rows(fields, first='Field', where=False, sent=True) %}
+<table class="api-table">
+  <thead><tr><th scope="col">{{ first }}</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead>
+  <tbody>
+    {% for f in fields %}
+    <tr>
+      <td><code>{{ f.name }}</code>{% if sent and f.required %}<span class="api-required">required</span>{% endif %}</td>
+      <td class="api-type">{{ f.type | replace('?', '') }}{% if where %}<small>{{ 'in the path' if f.in == 'path' else 'in the query' }}</small>{% endif %}</td>
+      <td>{{ f.text | api_text }}
+        {% if f['values'] %}<div class="api-values">{% for v in f['values'] %}<code>{{ v }}</code> {% endfor %}</div>{% endif %}
+        {% if sent and f.default is not none and f.default != '' and f.default != [] %}<div class="muted small">default <code>{{ f.default | tojson }}</code></div>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+{% set api_host = request.host.split(':')[0] ~ ':' ~ api_port %}
+<header class="api-call-head">
+  <b class="api-method is-{{ c.method | lower }}">{{ c.method }}</b>
+  <h2><code>{{ c.path | e | replace('/', '/<wbr>' | safe) }}</code></h2>
+</header>
+<div class="api-call-bar">
+  {% if c.by != 'operator' %}<a class="btn primary api-execute" href="//{{ api_host }}/api/v1/docs/call/{{ c.id }}" target="_blank" rel="noreferrer">Execute</a>{% endif %}
+  <span class="muted small">{% if c.by in ('planner', 'worker') %}Only the {{ c.by }}, when planner and workers split the test{% elif c.by == 'operator' %}Refused for agents: you do this in the Web UI{% elif c.by %}Oracles only{% else %}Every agent{% endif %}{% if c.purpose %} · {{ c.purpose }}{% endif %}</span>
+</div>
+<div class="api-call-text">{% for p in c.text.split('\n') %}<p>{{ p | api_text }}</p>{% endfor %}</div>
+
+{% if params %}<h3>Parameters</h3>{{ rows(params, 'Name', True) }}{% endif %}
+{% if c.body %}<h3>Body <small>{{ 'JSON' if c.body_kind == 'json' else 'file upload (multipart/form-data)' }}</small></h3>{{ rows(c.body) }}{% endif %}
+{% if c.returns %}
+<h3>Returns <small>{{ c.returns }}</small></h3>
+{% if c.fields %}{{ rows(c.fields, sent=False) }}{% endif %}
+{% endif %}
+
+<h3>Example</h3>
+{# One command: pasting it into a shell works once the placeholders are filled in. #}
+<pre class="guide-code"><code>curl {% if c.method != 'GET' %}-X {{ c.method }} {% endif %}'{{ request.scheme }}://{{ api_host }}{{ c.path }}'
+{%- if needs_identity %} \
+  -H 'X-Agent-Id: &lt;id&gt;' -H 'X-Agent-Alias: &lt;alias&gt;'
+{%- if auth_enabled %} \
+  -H 'Authorization: Bearer &lt;token&gt;'{% endif %}{% endif %}
+{%- if c.body_kind == 'json' %} \
+  -H 'Content-Type: application/json' \
+  -d '{{ example_line or '{}' }}'{% elif c.body_kind == 'upload' %}{% for f in c.body if f.required or f.type == 'file' %} \
+  -F '{{ f.name }}={{ '@' if f.type == 'file' }}&lt;{{ f.name }}&gt;'{% endfor %}{% endif %}</code></pre>

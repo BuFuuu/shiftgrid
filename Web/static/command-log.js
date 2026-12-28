@@ -405,6 +405,16 @@
   // ---------------------------------------------------------------- popup
   var ICON_COPY = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="9" y="9" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
+  var ICON_AGENT = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>';
+
+  // Which agent logged this command: the same tag as on steps and checks.
+  function agentTag(a) {
+    if (!a || !(a.alias || a.id)) return '';
+    return '<span class="agent-tag" title="' + esc('Logged by ' + (a.alias || a.id) +
+      ' (' + (a.role ? a.role + ', ' : '') + 'id ' + a.id + ')') + '">' + ICON_AGENT + esc(a.alias || a.id) +
+      (a.role ? '<span class="agent-tag-role">' + esc(a.role.charAt(0).toUpperCase()) + '</span>' : '') + '</span>';
+  }
+
   var currentEntries = [];
   var currentKey = '';
 
@@ -457,7 +467,7 @@
               '<span class="cl-num">#' + (idx + 1) + '</span>' +
               '<span class="cl-title">' + esc(e.title) + '</span>' +
               '<span class="cl-chips">' + chips + '</span>' +
-              '<span class="cl-actions">' +
+              '<span class="cl-actions">' + agentTag(e.agent) +
                 '<button type="button" class="cl-act cl-raw-toggle" aria-pressed="false" title="Show the command exactly as executed">raw</button>' +
                 '<button type="button" class="cl-act copy-icon-btn cl-copy" title="Copy command" aria-label="Copy command">' + ICON_COPY + '</button>' +
               '</span>' +
@@ -476,7 +486,7 @@
     var q = (filterEl.value || '').trim().toLowerCase();
     listEl.querySelectorAll('.cl-entry').forEach(function (li) {
       var e = currentEntries[+li.getAttribute('data-idx')];
-      var hay = e.title + '\n' + e.command;
+      var hay = e.title + '\n' + e.command + '\n' + ((e.agent && e.agent.alias) || '');
       if (e.script) {
         hay += '\n' + e.script.name + (e.script.key_lines || []).map(function (k) {
           return '\n' + k.code + '\n' + k.why + '\n' + (k.values || '');

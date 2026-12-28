@@ -9,7 +9,7 @@ from ._shared import *  # noqa: F401,F403
 # outweighs agents. Points are never shown to the operator, only the level they add
 # up to and the bars of the meter on the Scope page.
 EFFORT_POINTS = {
-    "notes": 2,       # every commit carries a notes diff
+    "notes": 2,       # finishing a step, global check or endpoint needs a notes diff
     "deepdives": 3,   # full intent budget instead of QUICK_MAX_INTENTS
     "agents": 10,     # several agents instead of one
     "coverage": 12,   # whole checklist and workflow instead of leaving out low risk

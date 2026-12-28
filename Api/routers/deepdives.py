@@ -27,7 +27,7 @@ from ..deepdive_schemas import (
 )
 from .._common import (
     _domain_error,
-    _notes_gate,
+    _notes_gate_if,
     _read_artifact_upload,
     _read_raw_capture_upload,
 )
@@ -272,8 +272,8 @@ def record_fact(deepdive_id: str, intent_id: str, body: RecordFactRequest,
                 service: ProjectService = Depends(require_loaded), agent: Agent = Depends(require_agent)):
     """Write back what exploring this intent found: exactly one fact. That
     finishes the intent and makes the deepdive need reasoning again. Send the
-    commands you ran as `command_log`. When the project has notes_required=true,
-    also send `notes_old_string` + `notes_new_string`."""
+    commands you ran as `command_log`. No notes diff is needed: GET /notes shows
+    every deepdive's facts by itself (`deepdives`). One is applied if you send it."""
     p = service.current
     _get(p, deepdive_id)
     try:
@@ -286,7 +286,7 @@ def record_fact(deepdive_id: str, intent_id: str, body: RecordFactRequest,
     except ValueError as e:
         raise HTTPException(status_code=400, detail={"error": "command_log_rejected", "message": str(e)})
     try:
-        with _notes_gate(p, body.notes_old_string, body.notes_new_string):
+        with _notes_gate_if(p, False, body):
             p.record_fact(deepdive_id, intent_id, body.text, agent.tag(), endpoint_ids=body.endpoint_ids,
                           replaces=body.replaces, command_log=command_log)
     except ValueError as e:

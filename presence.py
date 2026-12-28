@@ -39,8 +39,8 @@ _SECTION_RULES: list[tuple[str, str]] = [
     ("/api/v1/finding", "findings"),
     ("/api/v1/notes", "notes"),
 ]
-# Everything else (project info, scope, project list, bootstrap) maps here, shown
-# on the Scope box in the sidebar — e.g. an agent or oracle that just registered.
+# Everything else (project info, scope, project list, bootstrap) maps here. The
+# sidebar shows no mark for it: it has no page an agent would be working on.
 _FALLBACK = "scope"
 
 _LOCK = Lock()
@@ -62,16 +62,23 @@ def record(
     model: str | None,
     method: str,
     path: str,
+    role: str | None = None,
+    skills: str | None = None,
 ) -> None:
     """Note that this agent just made an authenticated API request. Keeps only
     the latest request per agent, so the menu never fills with copies."""
     if not (agent_id or "").strip():
         return
+    names = list(dict.fromkeys(n.strip()[:64] for n in (skills or "").split(",") if n.strip()))[:12]
     with _LOCK:
+        # A request without the header keeps what the agent reported before.
+        names = names or _SEEN.get(agent_id, {}).get("skills", [])
         _SEEN[agent_id] = {
+            "skills": names,
             "project_id": project_id,
             "alias": (alias or "").strip() or agent_id,
             "model": (model or "").strip(),
+            "role": role or "",
             "method": method,
             "path": path,
             "section": section_for(path),
@@ -85,9 +92,9 @@ def by_section(project_id: str | None, *, now: float | None = None) -> dict[str,
     glow/fade without a reload; ``what`` is the last request as method + route."""
     now = time.time() if now is None else now
     with _LOCK:
-        records = list(_SEEN.values())
+        records = list(_SEEN.items())
     out: dict[str, list[dict]] = {}
-    for r in records:
+    for agent_id, r in records:
         # Keep an agent to its own project; project-less calls (bootstrap,
         # project list) show on whatever project is open.
         rp = r.get("project_id")
@@ -97,8 +104,11 @@ def by_section(project_id: str | None, *, now: float | None = None) -> dict[str,
         if age > WINDOW_S:
             continue
         out.setdefault(r["section"], []).append({
+            "id": agent_id,
             "alias": r["alias"],
             "model": r["model"],
+            "role": r["role"],
+            "skills": r["skills"],
             "method": r["method"],
             "path": r["path"],
             "what": f'{r["method"]} {r["path"]}',
@@ -107,6 +117,26 @@ def by_section(project_id: str | None, *, now: float | None = None) -> dict[str,
     for workers in out.values():
         workers.sort(key=lambda w: w["ts_ms"], reverse=True)
     return out
+
+
+def card_for(tag: dict, project_id: str | None) -> dict:
+    """The hover card for the agent behind a stored {id, alias, role?} tag (a
+    focus mark). Live details are added only while the agent is present, so
+    after a restart or a long silence the card shows just what the tag holds."""
+    with _LOCK:
+        r = dict(_SEEN.get(tag.get("id")) or {})
+    if r and (r["project_id"] not in (None, project_id) or time.time() - r["ts"] > WINDOW_S):
+        r = {}
+    card = {
+        "id": tag.get("id"),
+        "alias": tag.get("alias") or tag.get("id"),
+        "role": tag.get("role") or r.get("role", ""),
+        "model": r.get("model", ""),
+        "skills": r.get("skills", []),
+    }
+    if r:
+        card.update(method=r["method"], path=r["path"], ts_ms=int(r["ts"] * 1000))
+    return card
 
 
 def clear() -> None:

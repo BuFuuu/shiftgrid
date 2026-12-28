@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 from datetime import datetime, timezone
 
+from ..command_log import is_platform_call
 from ._shared import *  # noqa: F401,F403
 
 # Command log (POST /workflow/.../finish): a short human 'why' per command, and a
@@ -650,7 +651,8 @@ class WorkflowMixin:
         bad entry so nothing is stored half-way. Returns entries sorted by
         timestamp, each `{ts, title, command[, script]}` with `ts` as UTC
         ISO-8601 with milliseconds. A script may reference a file uploaded to
-        this step (POST .../scripts) by sha256 instead of carrying its source."""
+        this step (POST .../scripts) by sha256 instead of carrying its source.
+        Calls to shiftGRID itself are left out: the log is what ran against targets."""
         out = []
         for i, e in enumerate(entries or []):
             where = f"command_log[{i}]"
@@ -659,6 +661,8 @@ class WorkflowMixin:
             raw_ts = str(e.get("ts") or "").strip()
             if not command:
                 raise ValueError(f"{where}.command is empty — give the exact command line you executed")
+            if is_platform_call(command):
+                continue
             if len(command) > COMMAND_LOG_MAX_CHARS:
                 raise ValueError(
                     f"{where}.command is {len(command)} chars (max {COMMAND_LOG_MAX_CHARS}) — "

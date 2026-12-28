@@ -123,7 +123,7 @@
   <div class="findings-cards">
     {% for f in sorted_findings %}
       {% set sev = (f.severity or 'info') | lower %}
-      <details class="finding-card severity-{{ sev }}">
+      <details class="finding-card severity-{{ sev }}" id="finding-{{ f.id }}">
         <summary>
           <div class="finding-sev-icon">{{ severity_icon(sev) }}</div>
           <div class="finding-head-main">

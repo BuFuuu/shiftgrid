@@ -22,13 +22,14 @@ from .routes import api_resource_map
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def _http_exception(request: Request, exc: StarletteHTTPException):
-        # On 404 inside the API surface, return the resource map so the agent
-        # can correct course instead of guessing more paths.
-        if exc.status_code == 404 and request.url.path.startswith("/api/v1"):
+        # For a path that does not exist, return the resource map so the agent can
+        # correct course instead of guessing more paths. A route that ran and did
+        # not find its item says so in its own words.
+        if exc.status_code == 404 and exc.detail == "Not Found" and request.url.path.startswith("/api/v1"):
             return JSONResponse(
                 status_code=404,
                 content={
-                    "detail": exc.detail or "not found",
+                    "detail": exc.detail,
                     "hint": "this path does not exist; pick one from `resources` below or call GET /api/v1/help for the discovery root",
                     "resources": api_resource_map(),
                 },
@@ -109,8 +110,10 @@ def register_exception_handlers(app: FastAPI) -> None:
                         "optionally capabilities (string), context_window (int), "
                         "token_speed (slow|medium|fast), safeguard_level "
                         "(none|low|moderate|high), cost_per_token (number). Send the "
-                        "headers X-Agent-Id, X-Agent-Alias and X-Agent-Role: oracle "
-                        "(off localhost, also Authorization: Bearer <your oracle token>)."
+                        "header X-Agent-Role: oracle (off localhost, also "
+                        "Authorization: Bearer <your oracle token>). X-Agent-Id and "
+                        "X-Agent-Alias are optional here: without them the response "
+                        "gives you both."
                     ),
                     "fields": jsonable_encoder(exc.errors()),
                 },

@@ -28,6 +28,40 @@ class StrictRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+class NextAction(BaseModel):
+    """Hint to the agent about the recommended next API call."""
+
+    action: str
+    method: str
+    path: str
+    why: str = ""
+    example_body: dict[str, Any] | None = None
+
+
+# On every response of a call that is a good moment to think of an optional
+# feature (Api/catalog.py MOMENTS). Advice, never a gate; empty when nothing fits.
+SUGGESTIONS = Field(
+    default_factory=list,
+    description="Optional reminders that fit what you just did, best one first. Take them or leave them; "
+    "`next` is the call that moves the work forward.",
+)
+
+
+class Suggests(BaseModel):
+    """Put last among a response's bases: pydantic lists the fields of the last base
+    first, so what the agent should do leads the response, before the echo of the item.
+    Agents skim, and some cut long output."""
+
+    suggestions: list[NextAction] = SUGGESTIONS
+
+
+class Leads(BaseModel):
+    """Like Suggests, with the call that moves the work forward on top."""
+
+    next: NextAction | None = None
+    suggestions: list[NextAction] = SUGGESTIONS
+
+
 # -------- catalog --------
 
 class AgentTag(BaseModel):
@@ -174,6 +208,8 @@ class ChecklistItemResult(BaseModel):
     done_by: AgentTag | None = None
     # How many times this check has looped (reset for another run) so far.
     runs_completed: int = 0
+    deepdive_decision: dict[str, Any] | None = Field(
+        default=None, description="For a weakness: whether it gets a deepdive (`start`) and the `reason`.")
 
 
 class ChecklistItem(BaseModel):
@@ -189,6 +225,14 @@ class ChecklistItem(BaseModel):
     runs: int | str = 1
     produces_endpoints: bool = False
     results: dict[str, ChecklistItemResult] = Field(default_factory=dict)
+
+
+class ChecklistItemDetail(ChecklistItem):
+    """One check read on its own: adds the text that says what to test. The list
+    replies leave it out to stay small."""
+
+    description: str = ""
+    examples: str = ""
 
 
 class ChecklistCategorySummary(BaseModel):
@@ -240,6 +284,17 @@ class Finding(BaseModel):
     )
     created_at: int
     updated_at: int
+
+
+class SavedFinding(BaseModel):
+    """A finding that was updated. GET /finding/{id} has its text."""
+
+    id: str
+    severity: str
+
+
+class CreatedFinding(SavedFinding, Suggests):
+    """The new finding, with optional reminders (attach proof, follow the chain)."""
 
 
 class ProjectInfoResponse(BaseModel):
@@ -337,16 +392,6 @@ class StepRef(BaseModel):
     finished: bool = False
 
 
-class NextAction(BaseModel):
-    """Hint to the agent about the recommended next API call."""
-
-    action: str
-    method: str
-    path: str
-    why: str = ""
-    example_body: dict[str, Any] | None = None
-
-
 class StepDetailResponse(BaseModel):
     step: StepEntry
     can_finish: bool = False
@@ -354,38 +399,30 @@ class StepDetailResponse(BaseModel):
     next: NextAction
 
 
-class FinishStepResponse(BaseModel):
-    """Response to POST /workflow/.../finish. Field order matters for agents
-    that skim: `update_notes` is first so the obligation isn't buried."""
-
-    update_notes: NextAction
-    finished: StepRef
-    next: NextAction
-    next_step: StepEntry | None = None
-    phase_complete: bool = False
+EARLIER_OBSERVATIONS = Field(
+    default=None, description="The text that was already stored, when this call sent none. To replace it, send it "
+    "back as `base_observations`.")
 
 
-class NextStepView(BaseModel):
-    """Structural 'what to do next' — drives the UI indicator. The agent hint in
-    `next` is derived from this."""
+class StepUpdateResponse(Leads):
+    """What to do next, and where the step stands. What the agent just sent is not
+    repeated; GET the step to read it."""
 
-    kind: str
+    step_id: str
     phase_id: str
-    label: str
-    target: str | None = None
-    waiting_on: str | None = None
-    remaining: int = 0
+    status: StepStatus
+    finished: bool = False
+    observations: str | None = EARLIER_OBSERVATIONS
 
 
 class NowResponse(BaseModel):
+    next: NextAction
     workflow_id: str
     phase_id: str
     phase_complete: bool = False
     step: StepEntry | None = None
     can_finish: bool = False
     missing: list[str] = Field(default_factory=list)
-    next_step: NextStepView
-    next: NextAction
 
 
 class WorkFocusCall(BaseModel):
@@ -437,14 +474,13 @@ class WorkItem(BaseModel):
 
 
 class WorkResponse(BaseModel):
+    next: NextAction = Field(description="Same hint as /workflow/now — e.g. advance, or wait for the operator.")
     workflow_id: str
     current_phase_id: str
     all_phases: bool = Field(description="False for GET /work, True for GET /work/all.")
     counts: dict[str, int] = Field(description="Items per kind.")
     focusable: int = Field(description="Items you could take (can_focus=true, your role) that nobody holds yet.")
     items: list[WorkItem] = Field(description="Ready work first: recommended, then other ready items, then the rest.")
-    next_step: NextStepView
-    next: NextAction = Field(description="Same hint as /workflow/now — e.g. advance, or wait for the operator.")
 
 
 class WorkflowStepsResponse(BaseModel):
@@ -524,12 +560,26 @@ class NotesResponse(BaseModel):
     )
 
 
-class CheckStatusUpdateResponse(ChecklistItemResult):
-    """Result body for PUT /check/{id}/status — same fields as ChecklistItemResult
-    plus a hint to refresh /api/v1/notes. When the update targets a per-endpoint
-    check (endpoint_id set), `next` carries the endpoint loop's next call."""
-    update_notes: NextAction
-    next: NextAction | None = None
+class SavedCheck(BaseModel):
+    """Where a check stands after a write. GET /check/{id} has its text."""
+
+    check_id: str
+    endpoint_id: str | None = None
+    status: CheckStatus
+
+
+class CheckStatusUpdateResponse(SavedCheck, Leads):
+    """Result of PUT /check/{id}/status. What the agent just sent is not repeated.
+    For a check on an endpoint, `next` carries the endpoint loop's next call."""
+
+    observations: str | None = EARLIER_OBSERVATIONS
+
+
+class NoChecksLeft(BaseModel):
+    """GET /checklist/next when no global check is free to take."""
+
+    next: NextAction
+    message: str = "No global check is left to take."
 
 
 class FinishCheckResponse(ChecklistItemResult):
@@ -538,17 +588,24 @@ class FinishCheckResponse(ChecklistItemResult):
     next: NextAction
 
 
-class EndpointUpdateResponse(Endpoint):
-    """Endpoint shape for PUT /endpoint/{id} and POST /endpoint/{id}/finish —
-    adds an `update_notes` hint and the endpoint loop's `next` call."""
-    update_notes: NextAction
-    next: NextAction | None = None
+class SavedEndpoint(BaseModel):
+    """Where an endpoint stands after a write. GET /endpoint/{id} has the rest."""
+
+    id: str
+    name: str
+    status: str
 
 
-class EndpointActionResponse(Endpoint):
+class EndpointUpdateResponse(SavedEndpoint, Leads):
+    """Result of PUT /endpoint/{id} and POST /endpoint/{id}/finish. What the agent
+    just sent is not repeated."""
+
+    observations: str | None = EARLIER_OBSERVATIONS
+
+
+class EndpointActionResponse(Endpoint, Leads):
     """Endpoint shape for the loop shortcuts (focus, checks-adjusted) — adds the
     endpoint loop's `next` call so each response hands the agent its next move."""
-    next: NextAction | None = None
 
 
 class InfoResponse(BaseModel):
@@ -560,6 +617,25 @@ class CredentialsListResponse(BaseModel):
 
 
 # -------- requests --------
+
+class NotesEditFields(StrictRequest):
+    """Optional Edit-tool-style notes update piggy-backed on finish/done
+    actions. When the project has `notes_required=True`, finishing a step, a
+    global check or an endpoint needs both fields, or `no_new_notes=true`, and is
+    refused otherwise. Checks on an endpoint, deepdive facts and advancing a
+    phase never need a diff.
+    Semantics match PATCH /api/v1/notes: `notes_old_string` must match the
+    current notes verbatim and uniquely; the <immutable>…</immutable> header
+    is read-only."""
+
+    notes_old_string: str | None = None
+    notes_new_string: str | None = None
+    no_new_notes: bool = Field(
+        default=False,
+        description="Say so when there is nothing the rest of the test needs to know: true stands in for the "
+        "notes diff where one is required.",
+    )
+
 
 class AddEndpointRequest(StrictRequest):
     name: str = Field(
@@ -574,7 +650,7 @@ class AddEndpointRequest(StrictRequest):
     observations: str = ""
 
 
-class UpdateEndpointRequest(StrictRequest):
+class UpdateEndpointRequest(NotesEditFields):
     # The endpoint address (name) is omitted on purpose: it is the endpoint's
     # identity and cannot be changed after creation.
     type: str | None = None
@@ -588,7 +664,8 @@ class UpdateEndpointRequest(StrictRequest):
             "tested -> todo (reopen, clears tested_at). Guards: 'focused' needs a feature "
             "group; 'tested' needs checks adjusted + every per-endpoint check non-pending; "
             "'out-of-scope' is reachable only from 'todo'. Illegal moves return 409. "
-            "Dedicated shortcuts exist: POST .../focus, .../unfocus, .../checks-adjusted, .../reopen."
+            "Dedicated shortcuts exist: POST .../focus, .../unfocus, .../checks-adjusted, .../reopen. "
+            "'tested' needs a notes diff (or no_new_notes=true) when notes_required=true."
         ),
     )
 
@@ -608,17 +685,9 @@ class SetEndpointFeatureGroupRequest(StrictRequest):
     )
 
 
-class NotesEditFields(StrictRequest):
-    """Optional Edit-tool-style notes update piggy-backed on finish/done
-    actions. When the project has `notes_required=True`, both fields become
-    mandatory on the gated endpoints and the API rejects the action otherwise.
-    Phase advance is not a gated endpoint — advancing never requires a notes diff.
-    Semantics match PATCH /api/v1/notes: `notes_old_string` must match the
-    current notes verbatim and uniquely; the <immutable>…</immutable> header
-    is read-only."""
-
-    notes_old_string: str | None = None
-    notes_new_string: str | None = None
+class DeepdiveDecision(StrictRequest):
+    start: bool = Field(description="True when it is still open how far the weakness leads.")
+    reason: str = Field(min_length=1, max_length=400, description="Why, in one sentence.")
 
 
 class UpdateCheckStatusRequest(NotesEditFields):
@@ -637,6 +706,10 @@ class UpdateCheckStatusRequest(NotesEditFields):
             "on this endpoint was recorded (or after its checks were adjusted) — commands run for "
             "another check do not count. Scripts go inline as `source` (no sha256 upload here)."
         ),
+    )
+    deepdive_decision: DeepdiveDecision | None = Field(
+        default=None,
+        description="Required with `vulnerable`, optional with `warning`: does this weakness deserve a deepdive?",
     )
 
     # Reject unknown fields loudly (422) instead of silently dropping them.
@@ -703,7 +776,7 @@ class BulkStepUpdateRequest(NotesEditFields):
             "Every command you executed for this step, in order, sent when you set the step "
             "done|skipped (which completes it). Each entry: UTC ts, a short why (title), and the "
             "exact command line. Empty only if the step ran no commands. When notes_required=true, "
-            "also send notes_old_string + notes_new_string on that same done|skipped call."
+            "also send notes_old_string + notes_new_string (or no_new_notes=true) on that same done|skipped call."
         ),
     )
 
@@ -753,7 +826,7 @@ class CommandLogScript(StrictRequest):
 
 
 class CommandLogEntry(StrictRequest):
-    """One command you actually executed for this step."""
+    """One command you ran against the target. Calls to shiftGRID don't belong here."""
 
     ts: str = Field(
         description="When you ran it: UTC ISO-8601 with milliseconds, e.g. 2026-11-11T14:03:22.481Z "
@@ -799,7 +872,7 @@ class FinishCheckRequest(NotesEditFields):
     """Optional body for POST /check/{id}/finish. `status` and `observations` may
     be sent here instead of separate PUTs. A notes diff is accepted too; it is
     required (when notes_required=true) only if this call sets a
-    passed|warning|vulnerable status."""
+    passed|warning|vulnerable status on a global check."""
 
     status: Literal["failed", "passed", "warning", "vulnerable", "not applicable"] | None = Field(
         default=None, description="Optional: record the result in this same call."
@@ -812,7 +885,8 @@ class FinishCheckRequest(NotesEditFields):
 
 class FinishEndpointRequest(NotesEditFields):
     """Optional body for POST /endpoint/{id}/finish. `observations` may be sent
-    here instead of a separate PUT. A notes diff is accepted but never required."""
+    here instead of a separate PUT. When notes_required=true, a notes diff or
+    `no_new_notes=true` is needed."""
 
     observations: str | None = Field(
         default=None, description="Optional: record the endpoint's observations in this same call."
@@ -880,7 +954,6 @@ class UpdateFindingRequest(StrictRequest):
 class AdvancePhaseResponse(BaseModel):
     current_phase: str
     advanced: bool
-    update_notes: NextAction
     # When the phase was configured to run again, `advanced` is False and the
     # phase's steps were reset for another run; `run_notice` carries the nudge.
     looped: bool = False

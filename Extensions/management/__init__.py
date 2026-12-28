@@ -9,6 +9,8 @@ Wired in by `app.py` via `create_app(**factory_kwargs())`.
 """
 from pathlib import Path
 
+from start_message import bold, warn
+
 from .credentials_api import router as credentials_router
 from .managed_project_service import ManagedProjectService
 from .management_routes import management_bp
@@ -37,16 +39,9 @@ def factory_kwargs() -> dict:
 
 
 def startup_banner(edition: str = "") -> None:
-    """Print which edition/mode is starting, so it's obvious in the console.
-    Admin mode gets a red warning — agents can then create/switch projects and set
-    scope over the API."""
-    bar = "=" * 62
-    print(f"\n\n{bar}")
-    print(f"  shiftGRID{f'  --  {edition}' if edition else ''}")
+    """Print the name (and edition) that is starting. Admin mode adds a warning:
+    agents can then create/switch projects and set scope over the API."""
+    print(f"\n  {bold('shiftGRID')}{f'  {edition}' if edition else ''}", flush=True)
     if admin_agents_enabled():
-        red, reset = "\033[1;31m", "\033[0m"
-        print(f"{red}  !!!  ADMIN AGENTS ENABLED  !!!{reset}")
-        print(f"{red}  Agents can CREATE / SWITCH projects and SET SCOPE via the API.{reset}")
-    else:
-        print("  Admin agents: disabled  (agents cannot create/switch projects)")
-    print(f"{bar}\n\n", flush=True)
+        print("  " + warn("Admin agents are ON: agents can create and switch projects "
+                          "and set the scope."), flush=True)

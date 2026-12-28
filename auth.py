@@ -19,7 +19,7 @@ On any other address (HOST=0.0.0.0, a LAN IP, ...), or on loopback with
   except the two bootstrap calls, GET /api/v1/help and GET /api/v1/agent-id
   (PUBLIC_API_CALLS). They serve only static text, never project data, and
   tell the agent that a token is needed. A signed-in operator's session
-  cookie is accepted too, so the UI's "Agent API docs" link still works.
+  cookie is accepted too, so the UI's API page can run calls (Execute).
 
 LocalOnly stays on for loopback even with the password, as a second layer.
 
@@ -187,46 +187,6 @@ class AuthConfig:
 
     def clear_failures(self, client: str) -> None:
         self._failures.pop(client, None)
-
-    # -- console -------------------------------------------------------------
-    def console_banner(self, host: str) -> str:
-        red, yellow, bold, reset = "\033[1;31m", "\033[1;33m", "\033[1m", "\033[0m"
-        bar = "=" * 62
-        local = is_local_host(host)
-        color = yellow if local else red
-        if local:
-            head = f"  Listening on {host} (localhost only). Password and token\n  required anyway (--require-auth)."
-        else:
-            head = f"  Listening on {host}: reachable from the network.\n  Password and token required."
-        lines = [
-            f"\n{color}{bar}{reset}",
-            f"{color}{head}{reset}",
-            f"  Web UI password:  {bold}{self.password}{reset}",
-            f"  Agent API token:  {bold}{self.api_token}{reset}",
-            f"  Oracle API token: {bold}{self.oracle_token}{reset}  (for oracles; scoped to the oracle endpoints)",
-            "  Agents send it on every request:",
-            f"    Authorization: Bearer {self.api_token}",
-        ]
-        if not local:
-            lines += [
-                f"{red}  Traffic is plain HTTP: anyone on the network path can read it,{reset}",
-                f"{red}  password and token included. Use a trusted network.{reset}",
-            ]
-        lines.append(f"{color}{bar}{reset}\n")
-        return "\n".join(lines)
-
-
-def local_banner(host: str) -> str:
-    """Console note for loopback without --require-auth."""
-    green, reset = "\033[1;32m", "\033[0m"
-    bar = "=" * 62
-    return (
-        f"\n{green}{bar}{reset}\n"
-        f"{green}  Listening on {host} (localhost only).{reset}\n"
-        f"  No password or API token is enforced: only this machine can\n"
-        f"  connect. Start with --require-auth to enforce them anyway.\n"
-        f"{green}{bar}{reset}\n"
-    )
 
 
 _SECRET_ALPHABET = string.ascii_letters + string.digits

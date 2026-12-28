@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import activity
+import presence
 from a2wsgi import WSGIMiddleware
 from fastapi import Depends, FastAPI
 from flask import Flask, g
@@ -19,7 +21,7 @@ from Application import ProjectService
 from Infrastructure import JsonProjectRepository, load_workflows, load_checklists
 from Web import web_bp
 from auth import (
-    TOKEN_NOTICE, ApiAuth, AuthConfig, LocalOnly, OperatorAuth, is_local_host, listen_host, local_banner,
+    TOKEN_NOTICE, ApiAuth, AuthConfig, LocalOnly, OperatorAuth, is_local_host, listen_host,
 )
 from start_message import start_message
 
@@ -35,7 +37,7 @@ def _api_port() -> int:
 
 # live.js polls these constantly; suppress their access-log lines so they don't
 # drown the log in near-identical 200s.
-_QUIET_ACCESS_PATHS = frozenset({"/project/heartbeat"})
+_QUIET_ACCESS_PATHS = frozenset({"/project/heartbeat", "/project/presence"})
 
 
 class _QuietAccessFilter(logging.Filter):
@@ -54,7 +56,9 @@ class _QuietAccessFilter(logging.Filter):
 
 
 def _quiet_log_config() -> dict:
-    """uvicorn's default log config plus _QuietAccessFilter on the access handler."""
+    """uvicorn's default log config plus _QuietAccessFilter on the access handler.
+    uvicorn's own start and stop lines are dropped (start_message says it better);
+    its warnings and errors, e.g. a port already in use, still show."""
     from uvicorn.config import LOGGING_CONFIG
 
     config = copy.deepcopy(LOGGING_CONFIG)
@@ -64,6 +68,7 @@ def _quiet_log_config() -> dict:
     access_handler = config.get("handlers", {}).get("access")
     if access_handler is not None:
         access_handler.setdefault("filters", []).append("quiet_access")
+    config["loggers"]["uvicorn.error"]["level"] = "WARNING"
     return config
 
 
@@ -108,6 +113,7 @@ def _build_api(service: ProjectService, extra_api_routers=(), help_template=None
     api.state.service = service
     # The agent guide (GET /api/v1/help) template, also shown in the operator UI.
     api.state.help_template = help_template if help_template is not None else DEFAULT_HELP_TEMPLATE
+    api.add_middleware(activity.Recorder, service=service)
     register_exception_handlers(api)
     api.include_router(api_router, prefix="/api/v1", dependencies=[Depends(require_agent)])
     # help router has no agent guard so agents can bootstrap an id first
@@ -142,7 +148,7 @@ def _build_flask(
         )
     flask_app.jinja_env.globals["extra_nav"] = extra_nav
     flask_app.jinja_env.globals["single_project"] = single_project
-    # Templates build the cross-port "Agent API docs" link from this.
+    # The API page builds its cross-port "Execute" links from this.
     flask_app.jinja_env.globals["api_port"] = _api_port()
     flask_app.secret_key = os.environ.get("SECRET_KEY", "dev-shiftgrid")
     flask_app.config["PROJECT_SERVICE"] = service
@@ -174,6 +180,8 @@ def _build_flask(
         return datetime.fromtimestamp(ts_int, tz=timezone.utc).astimezone(tz).strftime("%H:%M - %d-%m-%Y")
 
     flask_app.jinja_env.filters["fmt_dt"] = _fmt_dt
+    flask_app.jinja_env.globals["agent_card"] = lambda tag: presence.card_for(
+        tag, service.current.id if service.is_loaded else None)
 
     flask_app.register_blueprint(web_bp)
     for bp in extra_blueprints:
@@ -258,7 +266,7 @@ def create_app(
 
     # Agent-facing API: exposes only /api/v1, no operator UI.
     api_app = _build_api(service, extra_api_routers, help_template=help_template)
-    # The operator UI shows the agent guide as agents get it (Web/views/agent_guide.py).
+    # The operator UI shows the agent guide and the API as agents get them (Web/views/agent_guide.py, api_docs.py).
     flask_app.extensions["shiftgrid.api_app"] = api_app
 
     # Operator UI only — the API is deliberately NOT mounted here; operator and
@@ -315,19 +323,33 @@ def run(app: FastAPI) -> None:
         uvicorn.Server(uvicorn.Config(app.state.api_app, host=host, port=api_port, log_config=log_config)),
     ]
 
-    async def _note_bind_address():
-        # Printed once both servers are up, i.e. right under uvicorn's own
-        # "Uvicorn running on http://<host>:<port>" lines, to explain them.
+    async def _print_start_message():
+        # Only once both servers are up, so it never announces a failed start.
         while not all(s.started for s in servers):
             if any(s.should_exit for s in servers):
                 return
             await asyncio.sleep(0.05)
         auth = getattr(app.state, "auth", None)
-        banner = auth.console_banner(host) if auth is not None else local_banner(host)
-        print(banner, start_message(host, web_port, api_port), sep="\n", flush=True)
+        print(start_message(host, web_port, api_port, auth), flush=True)
+
+    failed = []
+
+    async def _serve_one(server):
+        # uvicorn logs why it can't start (e.g. port in use), then raises
+        # SystemExit. Caught here, because inside asyncio it becomes a long
+        # traceback; the other server is stopped too, half a shiftGRID is no use.
+        try:
+            await server.serve()
+        except SystemExit:
+            failed.append(server)
+            for s in servers:
+                s.should_exit = True
 
     async def _serve():
-        await asyncio.gather(*(s.serve() for s in servers), _note_bind_address())
+        await asyncio.gather(*(_serve_one(s) for s in servers), _print_start_message())
 
     asyncio.run(_serve())
+    if failed:
+        raise SystemExit("\n  shiftGRID did not start. If a port is in use, another shiftGRID may "
+                         "still be running;\n  stop it or pick other ports with --port and --api-port.\n")
 

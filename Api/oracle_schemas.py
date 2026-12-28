@@ -62,6 +62,8 @@ class OracleRegistration(OracleSummary):
     self-documenting -- `next` names every call it may make from here."""
 
     registered: bool = True
+    agent_id: str = Field("", description="Send this as X-Agent-Id on every request from now on.")
+    agent_alias: str = Field("", description="Send this as X-Agent-Alias on every request from now on.")
     note: str = ""
     next: list[NextAction] = Field(
         default_factory=list,
@@ -72,7 +74,7 @@ class OracleRegistration(OracleSummary):
 
 class OraclesListResponse(BaseModel):
     oracles: list[OracleSummary]
-    message: str = Field("", description="Set when no oracle has registered yet.")
+    message: str = Field("", description="When to ask an oracle, or that none has registered yet.")
 
 
 class ConsultRequest(StrictRequest):

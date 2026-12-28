@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from contextlib import contextmanager
 
 from fastapi import HTTPException, UploadFile
@@ -14,50 +15,36 @@ from Domain import (
 from .schemas import NextAction
 
 
-def _optional_notes_hint(project) -> NextAction:
-    return NextAction(
-        action="edit_notes",
-        method="PATCH",
-        path="/api/v1/notes",
-        why=(
-            (
-                "MUST PATCH /api/v1/notes if you gathered any important info during this action. "
-                if project.notes_required
-                else "Notes are optional in this project: PATCH /api/v1/notes only with what the rest of the test needs. "
-            )
-            + "Edit-tool semantics: provide `old_string` (must match current notes verbatim and "
-            "uniquely) and `new_string`. Read GET /api/v1/notes first so you know the current "
-            "content. Header inside <immutable>…</immutable> is read-only. "
-            "Keep notes brief — short-term memory only, not a transcript."
-        ),
-        example_body={"old_string": "# Weaknesses\n", "new_string": "# Weaknesses\n- SQLi at /login (finding: ab12cd34)\n"},
-    )
+_NOTES_HEADING = "# Weaknesses\n"
+_IMMUTABLE_BLOCK_RE = re.compile(r"<immutable>.*?</immutable>", re.DOTALL)
 
 
-def _update_notes_hint(project) -> NextAction:
-    if project.notes_required:
-        return NextAction(
-            action="edit_notes",
-            method="PATCH",
-            path="/api/v1/notes",
-            why=(
-                "This project has notes_required=true. Notes were updated inline with this "
-                "action (via notes_old_string/notes_new_string in the body) and the next "
-                "step-finish/unfocus/check-result call MUST do the same — same Edit-tool "
-                "semantics as this endpoint. (Phase advance is exempt: it never requires a "
-                "notes diff.) PATCH /api/v1/notes is still available between "
-                "those actions if you need to record free-form context. Read GET /api/v1/notes "
-                "first so your old_string matches verbatim. <immutable>…</immutable> is read-only."
-            ),
-            example_body={"old_string": "# Weaknesses\n", "new_string": "# Weaknesses\n- SQLi at /login (finding: ab12cd34)\n"},
-        )
-    return _optional_notes_hint(project)
+def _notes_edit_example(project, line: str) -> tuple[str, str]:
+    """An (old_string, new_string) pair that adds `line` and works on the notes as
+    they are now: it seeds empty notes, otherwise it appends below the Weaknesses
+    heading, or below the last line that is unique and outside the read-only header."""
+    notes = project.data.get("notes", "")
+    if not notes:
+        return "", f"{_NOTES_HEADING}{line}\n"
+    editable = _IMMUTABLE_BLOCK_RE.sub("\n", notes)
+    if _NOTES_HEADING in editable and notes.count(_NOTES_HEADING) == 1:
+        return _NOTES_HEADING, f"{_NOTES_HEADING}{line}\n"
+    for anchor in reversed(editable.split("\n")):
+        if anchor.strip() and notes.count(anchor) == 1:
+            # Its end is enough to find it. A line can hold most of the notes, and
+            # this example comes with nearly every write.
+            end = anchor[-60:]
+            if notes.count(end) == 1:
+                anchor = end
+            return anchor, f"{anchor}\n{line}"
+    if notes.count("</immutable>") == 1:
+        return "</immutable>", f"</immutable>\n{line}"
+    return "<a unique line from the current notes>", f"<the same line>\n{line}"
 
 
-_NOTES_REQUIRED_EXAMPLE = {
-    "notes_old_string": "# Weaknesses\n",
-    "notes_new_string": "# Weaknesses\n- ... what you learned this step ...\n",
-}
+def _inline_notes_example(project) -> dict:
+    old, new = _notes_edit_example(project, "- ... what you just learned ...")
+    return {"notes_old_string": old, "notes_new_string": new}
 
 
 def _guard_observation_overwrite(current, new, base, *, field: str, read_path: str) -> None:
@@ -120,8 +107,9 @@ def _scope_item_results(item: dict, endpoint_id: str | None) -> dict:
 
 
 @contextmanager
-def _notes_gate(project, notes_old_string, notes_new_string):
+def _notes_gate(project, notes_old_string, notes_new_string, no_new_notes=False):
     """Wrap a notes-gated action so its inline notes diff is all-or-nothing.
+    `no_new_notes=True` stands in for the diff when there is nothing to add.
 
         with _notes_gate(p, body.notes_old_string, body.notes_new_string):
             p.some_transition(...)
@@ -133,7 +121,7 @@ def _notes_gate(project, notes_old_string, notes_new_string):
     diff would fail with old_string_not_found. RunAgainError is not a failure:
     the route persists the runs-gate reset, so the notes edit is kept with it."""
     before = project.data.get("notes", "")
-    _enforce_notes_update(project, notes_old_string, notes_new_string)
+    _enforce_notes_update(project, notes_old_string, notes_new_string, no_new_notes)
     after = project.data.get("notes", "")
     try:
         yield
@@ -174,6 +162,23 @@ def _optional_notes_gate(project, notes_old_string, notes_new_string):
         if project.data.get("notes", "") == after:
             project.data["notes"] = before
         raise
+
+
+def _notes_gate_if(project, needed: bool, body):
+    """The notes gate for one write. When the project requires notes, a diff (or
+    `no_new_notes`) is needed for what closes a piece of work: a step, a global
+    check, an endpoint. Everything smaller (a check on an endpoint, a deepdive
+    fact) and every write while notes are optional takes a diff but needs none,
+    so the notes stay an overview instead of a log."""
+    if needed and project.notes_required:
+        return _notes_gate(project, body.notes_old_string, body.notes_new_string, body.no_new_notes)
+    return _optional_notes_gate(project, body.notes_old_string, body.notes_new_string)
+
+
+def _notes_applied(body) -> bool:
+    """Whether this call's body carried a notes diff that changed something. Only
+    meaningful once the gate let the call through."""
+    return body.notes_old_string is not None and body.notes_old_string != body.notes_new_string
 
 
 def _domain_error(e: ValueError) -> HTTPException:
@@ -247,7 +252,7 @@ def _reject_misplaced_notes_diff(body, *, diff_goes_on: str) -> None:
         )
 
 
-def _enforce_notes_update(project, notes_old_string, notes_new_string) -> None:
+def _enforce_notes_update(project, notes_old_string, notes_new_string, no_new_notes=False) -> None:
     """When `project.notes_required` is True, apply an Edit-tool-style notes
     update in-line with a finish/done action. No-op when the flag is
     off. Raises HTTPException(409) when the fields are missing or unchanged,
@@ -255,23 +260,23 @@ def _enforce_notes_update(project, notes_old_string, notes_new_string) -> None:
     Routes should use `_notes_gate` so the edit is undone if the action fails."""
     if not project.notes_required:
         return
+    if no_new_notes and notes_old_string is None and notes_new_string is None:
+        return
     if notes_old_string is None or notes_new_string is None:
         raise HTTPException(
             status_code=409,
             detail={
                 "error": "notes_required",
                 "message": (
-                    "this project enforces note-taking on finish/done actions. "
+                    "this project enforces note-taking when you finish a step, a global check or an endpoint. "
                     "Re-call this endpoint with `notes_old_string` and `notes_new_string` "
                     "in the body — Edit-tool semantics, same as PATCH /api/v1/notes. "
                     "Read GET /api/v1/notes first so you know the current contents, then "
-                    "encode what you learned in this step into a single targeted edit."
+                    "encode what the rest of the test needs from this into a single targeted edit. "
+                    "Nothing new? Send `no_new_notes: true` instead; don't add a line just to pass."
                 ),
                 "fix": {
-                    "example_body": {
-                        "notes_old_string": "# Weaknesses\n",
-                        "notes_new_string": "# Weaknesses\n- ... what you just learned ...\n",
-                    },
+                    "example_body": _inline_notes_example(project),
                 },
             },
         )
@@ -281,9 +286,9 @@ def _enforce_notes_update(project, notes_old_string, notes_new_string) -> None:
             detail={
                 "error": "notes_unchanged",
                 "message": (
-                    "notes_old_string and notes_new_string are identical — encode what you "
-                    "learned this step into the diff. If you truly have nothing to add, "
-                    "still record a one-line breadcrumb (what you did, even if uneventful)."
+                    "notes_old_string and notes_new_string are identical, so nothing would change. "
+                    "Encode what you learned into the diff, or leave both out and send "
+                    "`no_new_notes: true` if there is nothing the rest of the test needs."
                 ),
             },
         )
@@ -353,6 +358,7 @@ RESOURCES: dict[str, Any] = {
         "focus": "/api/v1/endpoint/{endpoint_id}/focus",
         "unfocus": "/api/v1/endpoint/{endpoint_id}/unfocus",
         "checks_adjusted": "/api/v1/endpoint/{endpoint_id}/checks-adjusted",
+        "finish": "/api/v1/endpoint/{endpoint_id}/finish",
         "reopen": "/api/v1/endpoint/{endpoint_id}/reopen",
         "feature_group": "/api/v1/endpoint/{endpoint_id}/feature-group",
     },
@@ -442,7 +448,7 @@ def _next_action_for_step(project, workflow, phase: dict, step: dict, state: dic
             path=path,
             why=(
                 "claim this step before working on it: set its status to 'focused' first. "
-                "While working, note every command you run (UTC timestamp, short why, exact command line) "
+                "While working, note every command you run against the target (UTC timestamp, short why, exact command line) "
                 "— you send them as `command_log` on the done|skipped call that completes the step"
             ),
             example_body={"status": "focused"},
@@ -472,17 +478,40 @@ def _next_action_for_step(project, workflow, phase: dict, step: dict, state: dic
         path=path,
         why=(
             "observations are set — set status to 'done' (or 'skipped') to complete the step. "
-            "Send `command_log`: every command you executed for this step, verbatim, with its UTC "
+            "Send `command_log`: every command you ran against the target, verbatim, with its UTC "
             "timestamp and a ~10-word why; for a script you wrote, upload it (POST .../scripts, "
             "curl -F file=@probe.py) and add `script` {sha256, key_lines: [{line, why, values?}]}"
-            + ("; project requires inline notes diff (notes_old_string + notes_new_string)" if project.notes_required else "")
+            + ("; project requires an inline notes diff (notes_old_string + notes_new_string), or no_new_notes=true when there is nothing new" if project.notes_required else "")
         ),
         example_body={
             "status": "done",
             "command_log": [dict(_COMMAND_LOG_EXAMPLE)],
-            **(_NOTES_REQUIRED_EXAMPLE if project.notes_required else {}),
+            **(_inline_notes_example(project) if project.notes_required else {}),
         },
     )
+
+
+def _held_check_next(project, agent) -> NextAction | None:
+    """The call that settles the global check this agent holds, or None. The
+    workflow resolver is project-wide, so on its own it would send the holder off
+    to fetch another check, which one-check-per-agent then refuses."""
+    for item in project.focused_global_checks():
+        holder = ((item.get("results") or {}).get("_global") or {}).get("focused_by") or {}
+        if holder.get("id") != agent.id:
+            continue
+        return NextAction(
+            action="record_check_result", method="PUT", path=f"/api/v1/check/{item['id']}/status",
+            why=(
+                f"you hold check '{item.get('title', item['id'])}': test it, then record its result here "
+                "('pending' releases it). Log each target command with its UTC time as you run it; the step needs them."
+            ),
+            example_body={
+                "status": "passed",
+                "observations": "what you tested and what you saw",
+                **(_inline_notes_example(project) if project.notes_required else {}),
+            },
+        )
+    return None
 
 
 def next_step_to_action(next_step, project, workflow) -> NextAction:
@@ -496,6 +525,15 @@ def next_step_to_action(next_step, project, workflow) -> NextAction:
             state = project.get_step_state(next_step.phase_id, next_step.target, workflow=workflow)
             return _next_action_for_step(project, workflow, phase, step, state)
     if next_step.kind == "work_checklist":
+        if not project._pending_global_checks():
+            # Unfinished but nothing left to take: /checklist/next would 404.
+            return NextAction(
+                action="wait_for_checks", method="GET", path="/api/v1/work",
+                why=(
+                    f"{next_step.remaining} global-scope check(s) are unfinished but none is free to take: "
+                    "they are already claimed. GET /api/v1/work shows who holds them; wait for them to settle"
+                ),
+            )
         return NextAction(
             action="work_next_check", method="GET", path="/api/v1/checklist/next",
             why=f"{next_step.remaining} global-scope check(s) remain; focus one, then record its result status + observations (which settles it)",
@@ -604,8 +642,8 @@ def _endpoint_loop_next(project, workflow, endpoint_id: str | None = None) -> Ne
             action="run_check", method="PUT", path=f"/api/v1/check/{step['check_id']}/status",
             why=(
                 f"run check '{step['check_title']}' against endpoint {step['endpoint_name']} now, "
-                "then record status + observations + command_log (every command you ran for THIS "
-                "check, with the UTC time you ran it) in this one call"
+                "then record status + observations + command_log (every command you ran against the target for "
+                "THIS check, with the UTC time you ran it) in this one call"
             ),
             example_body={
                 "status": "passed", "endpoint_id": eid,
@@ -616,7 +654,14 @@ def _endpoint_loop_next(project, workflow, endpoint_id: str | None = None) -> Ne
         )
     return NextAction(
         action="finish_endpoint", method="POST", path=f"/api/v1/endpoint/{eid}/finish",
-        why=f"every assigned check on endpoint {step['endpoint_name']} is settled; mark it tested",
+        why=(
+            f"every assigned check on endpoint {step['endpoint_name']} is settled; mark it tested"
+            + (", with a notes diff (or no_new_notes=true)" if project.notes_required else "")
+        ),
+        example_body=(
+            {"observations": "what this endpoint is and what testing it showed", **_inline_notes_example(project)}
+            if project.notes_required else None
+        ),
     )
 
 

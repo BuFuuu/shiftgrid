@@ -86,6 +86,12 @@ class ProjectService:
     def save(self, project: Project) -> None:
         self._repo.save(project)
 
+    def source_checklist(self, project: Project) -> Checklist:
+        """The checklist file a project was made from. A project doesn't store which
+        one, so take the one that covers most of its checks (the smallest of those)."""
+        ids = {c["id"] for c in project.checklist}
+        return max(self.checklists.values(), key=lambda c: (len(ids & c.items.keys()), -len(c.items)))
+
     # ---- effort (the cost options on the Scope page) ----
 
     def _fast_cuts(self, project: Project) -> tuple[set[str], set[tuple[str, str]]]:
@@ -99,10 +105,8 @@ class ProjectService:
             for step in phase.get("steps", [])
             if step.get("full_only")
         }
-        # A project doesn't store which checklist it was made from, so take the
-        # one that covers most of its checks (the smallest of those).
         ids = {c["id"] for c in project.checklist}
-        source = max(self.checklists.values(), key=lambda c: (len(ids & c.items.keys()), -len(c.items)))
+        source = self.source_checklist(project)
         checks = {cid for cid, i in source.items.items() if cid in ids and i.get("risk_potential") == "low"}
         return checks, steps
 

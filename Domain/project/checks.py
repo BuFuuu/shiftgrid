@@ -391,6 +391,21 @@ class ChecksMixin:
                 item["runs"] = _bump_runs(item.get("runs"), delta)
         self.data["try_harder_checks"] = enabled
 
+    def set_deepdive_decision(self, check_id: str, endpoint_id: str | None, start: bool, reason: str,
+                              agent: dict | None = None) -> None:
+        """Keep, on a check's result, whether its weakness gets a deepdive, and why."""
+        r = self._get_or_init_result(self._get_check(check_id), endpoint_id)
+        r["deepdive_decision"] = {"start": start, "reason": reason.strip(), "by": (agent or {}).get("id")}
+
+    def deepdive_decision(self, check_id: str, endpoint_id: str | None = None) -> dict | None:
+        results = self._get_check(check_id).get("results") or {}
+        return (results.get(endpoint_id or "_global") or {}).get("deepdive_decision")
+
+    def decides_on_deepdives(self, agent_id: str) -> bool:
+        """Whether this agent has already made such a decision at one of its checks."""
+        return any((r.get("deepdive_decision") or {}).get("by") == agent_id
+                   for c in self.checklist for r in (c.get("results") or {}).values())
+
     def update_check_context(
         self,
         check_id: str,

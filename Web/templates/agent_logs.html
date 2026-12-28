@@ -1,0 +1,34 @@
+{% extends "project_base.html" %}
+{% block title %}Agent logs - {{ project.name }}{% endblock %}
+{% block page_subtitle %}<span class="page-header-subtitle">what each agent did, newest first</span>{% endblock %}
+{% block content %}
+<div id="agent-log" data-v="{{ version }}">{% include "_agent_logs_list.html" %}</div>
+<script>
+  // Follows the agents without reloading the page: asks every few seconds and
+  // swaps the list only when something was added. Commands you opened stay open.
+  (function () {
+    var box = document.getElementById('agent-log');
+    function opened() {
+      return Array.prototype.map.call(box.querySelectorAll('details[open]'), function (d) { return d.dataset.key; });
+    }
+    function refresh() {
+      var picked = window.getSelection && String(window.getSelection());
+      if (document.hidden || picked) return;      // don't pull text away while it is being copied
+      var q = new URLSearchParams(location.search);
+      q.set('part', '1');
+      q.set('v', box.dataset.v);
+      fetch(location.pathname + '?' + q, { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.status === 200 && !r.redirected ? r.text() : null; })
+        .then(function (html) {
+          if (html === null) return;
+          var keep = opened();
+          box.innerHTML = html;
+          box.dataset.v = box.firstElementChild.dataset.v;
+          box.querySelectorAll('details').forEach(function (d) { if (keep.indexOf(d.dataset.key) >= 0) d.open = true; });
+        })
+        .catch(function () {});
+    }
+    setInterval(refresh, 3000);
+  })();
+</script>
+{% endblock %}

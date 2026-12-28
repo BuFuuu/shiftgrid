@@ -6,7 +6,7 @@ from Application import ProjectService
 
 from ..deps import require_loaded, require_agent, Agent
 from ..roles import next_for_role
-from ..schemas import NextStepView, WorkResponse
+from ..schemas import WorkResponse
 from .._common import next_step_to_action
 
 router = APIRouter()
@@ -29,10 +29,6 @@ def _work_response(service: ProjectService, agent: Agent, all_phases: bool) -> W
             if i["can_focus"] and not i["focused_by"] and (agent.role is None or i["for_role"] in (agent.role, "any"))
         ),
         items=items,
-        next_step=NextStepView(
-            kind=ns.kind, phase_id=ns.phase_id, label=ns.label,
-            target=ns.target, waiting_on=ns.waiting_on, remaining=ns.remaining,
-        ),
         next=next_for_role(agent.role, ns, next_step_to_action(ns, p, wf), wf),
     )
 

@@ -1,7 +1,7 @@
 """Agent logs: what each agent did, newest first.
 
 Two sources, merged by time:
-- the requests it made (activity.py), turned into sentences with a link to the
+- the requests it made (Application/activity.py), turned into sentences with a link to the
   item. shiftGRID records these itself, so they are complete;
 - the commands it reported in a `command_log` with a finished step, endpoint
   check or deepdive fact. Those come with the result, so not while it still works,
@@ -13,8 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import render_template, request, url_for
 
-import activity
-import presence
+from Application import activity, presence
 from Domain.command_log import target_commands
 
 from ..routes import web_bp, require_loaded, service, _common_ctx, OPERATOR_AGENT

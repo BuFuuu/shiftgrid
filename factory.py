@@ -7,8 +7,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import activity
-import presence
 from a2wsgi import WSGIMiddleware
 from fastapi import Depends, FastAPI
 from flask import Flask, g
@@ -17,13 +15,13 @@ from jinja2 import ChoiceLoader, FileSystemLoader
 from Api import api_router, register_exception_handlers
 from Api.deps import require_agent
 from Api.help import DEFAULT_HELP_TEMPLATE, build_help_router
-from Application import ProjectService
+from Application import ProjectService, activity, presence
 from Infrastructure import JsonProjectRepository, load_workflows, load_checklists
-from Web import web_bp
-from auth import (
+from Server.auth import (
     TOKEN_NOTICE, ApiAuth, AuthConfig, LocalOnly, OperatorAuth, is_local_host, listen_host,
 )
-from start_message import start_message
+from Server.start_message import start_message
+from Web import web_bp
 
 
 API_DESCRIPTION = """
@@ -283,7 +281,7 @@ def create_app(
 
     # Beyond localhost (or with --require-auth): password for the UI, bearer
     # token for the API. On loopback: a Host/Origin guard, with or without the
-    # password (auth.py). Added last, so they run first: a refused request never
+    # password (Server/auth.py). Added last, so they run first: a refused request never
     # reaches the apps or the request lock.
     host = listen_host()
     auth = AuthConfig.from_env(host)
@@ -313,7 +311,7 @@ def run(app: FastAPI) -> None:
     import uvicorn
 
     # Local only by default. Any other address turns on the password/token
-    # gate built in create_app() (auth.py).
+    # gate built in create_app() (Server/auth.py).
     host = listen_host()
     web_port = int(os.environ.get("PORT", 8000))
     api_port = _api_port()

@@ -9,7 +9,7 @@ Wired in by `app.py` via `create_app(**factory_kwargs())`.
 """
 from pathlib import Path
 
-from start_message import bold, warn
+from Server.start_message import bold, warn
 
 from .credentials_api import router as credentials_router
 from .managed_project_service import ManagedProjectService

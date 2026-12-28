@@ -5,9 +5,7 @@ from dataclasses import dataclass
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from Application import ProjectService
-
-import presence
+from Application import ProjectService, presence
 
 from .oracle_access import check_oracle_call, identity_required, is_oracle, is_registration
 from .roles import OPERATOR_AGENT, check_call, parse_role

@@ -423,7 +423,7 @@ def _call_spec(spec: dict, operation_id: str) -> dict:
 
 def _token_notice(request: Request) -> str:
     """The 'token required' paragraph while shiftGRID listens beyond
-    localhost (set by the factory from auth.py), otherwise nothing."""
+    localhost (set by the factory from Server/auth.py), otherwise nothing."""
     return getattr(request.app.state, "token_notice", "")
 
 

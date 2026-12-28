@@ -10,8 +10,8 @@ import json
 from flask import abort, current_app, render_template, url_for
 from markupsafe import Markup
 
-import presence
 from Api.help import call_reference
+from Application import presence
 
 from ..routes import web_bp, require_loaded, _common_ctx
 from .agent_guide import inline

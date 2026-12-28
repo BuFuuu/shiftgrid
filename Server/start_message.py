@@ -11,7 +11,7 @@ import os
 import socket
 import sys
 
-from auth import AuthConfig, is_local_host
+from .auth import AuthConfig, is_local_host
 
 _ANY_HOSTS = {"", "0.0.0.0", "::"}
 

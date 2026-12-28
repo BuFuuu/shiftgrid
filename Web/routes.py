@@ -2,11 +2,10 @@ from functools import wraps
 
 from flask import Blueprint, render_template, request, redirect, url_for, current_app, flash, jsonify
 
+from Api.roles import OPERATOR_AGENT
+from Application import presence
 from Domain import ProjectNotFoundError
 from Infrastructure import WORKFLOW_ALIASES
-
-import presence
-from Api.roles import OPERATOR_AGENT
 
 web_bp = Blueprint("web", __name__)
 

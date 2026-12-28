@@ -13,7 +13,7 @@ oracles until it is listed here on purpose.
 
 Like the planner/worker split (`Api.roles`), the header is the caller's own
 word. Off localhost a separate, hard-restricted oracle token backs it, so the
-restriction does not rest on the header alone (see `auth.py`).
+restriction does not rest on the header alone (see `Server/auth.py`).
 """
 from __future__ import annotations
 

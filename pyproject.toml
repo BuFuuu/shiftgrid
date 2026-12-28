@@ -37,13 +37,14 @@ Blog = "https://blog.shiftgrid.net/"
 shiftgrid = "app:main"
 
 [tool.setuptools]
-py-modules = ["app", "factory", "auth", "activity", "presence", "start_message"]
+py-modules = ["app", "factory"]
 packages = [
     "Api", "Api.routers",
     "Application",
-    "Domain", "Domain.project",
+    "Domain", "Domain.project", "Domain.project.deepdive",
     "Extensions", "Extensions.management",
     "Infrastructure",
+    "Server",
     "Web", "Web.views",
     # Data folders that factory.py loads from next to itself.
     "Workflows", "Checklists",

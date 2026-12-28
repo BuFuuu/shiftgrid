@@ -176,6 +176,9 @@ and the planner or operator decides. `max_intents` limits its size (default 25).
 ## Oracles
 
 Another AI model you can ask one question for a second opinion or knowledge you lack.
+It stands on its own: reach for it whenever you are stuck or missing knowledge, with or
+without a deepdive. A deepdive follows a lead in depth yourself; an oracle asks a more
+experienced model one thing. Use either, or both.
 
 Only ask it very technical questions that are about one single thing you try to archive.
 Do not give much details and context. The oracles can only handle very neutral/technical questions.

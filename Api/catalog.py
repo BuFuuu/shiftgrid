@@ -126,7 +126,8 @@ MOMENTS: dict[str, Moment] = {
     "endpoint_focused": Moment("Endpoint focused", {
         "deepdive": "Names the deepdives that already touch this endpoint. Nothing when there are none."}),
     "check_focused": Moment("Check claimed", {
-        "deepdive": "What to do when it gets stuck. Only for global checks with high risk."}),
+        "deepdive": "Go deeper on a lead. Only for global checks with high risk.",
+        "oracle": "Ask when stuck on one point. High-risk global checks, when an oracle is registered."}),
     "check_passed": Moment("Check passed", {}, "global"),
     "check_vulnerable": Moment("Check vulnerable", {
         "finding": "Write the weakness up now.",

@@ -110,16 +110,14 @@ def _deepdive(moment, project, agent, ctx) -> NextAction | None:
             why=f"Already explored in depth here: deepdive {named}{more}. Read what it proved before you test.",
         )
     if moment == "check_focused":
-        if (ctx["check"] or {}).get("risk_potential") != "high":
+        if (ctx.get("check") or {}).get("risk_potential") != "high":
             return None
-        why = ("Test it on your own first. If three different approaches fail or the results contradict each "
-               "other, stop guessing: a deepdive holds what is known and which directions are left. ")
-        if project.oracles:
-            why += "An oracle is for one question that is still open after that."
         worker = agent.role == "worker"
+        why = ("Test it on your own first. If that opens a lead worth chasing in depth -- an attack chain, or "
+               "several directions to try one by one -- a deepdive plans those directions and works through them.")
         return NextAction(
             action="suggest_deepdive" if worker else "consider_deepdive", method="POST",
-            path="/api/v1/deepdives/suggest" if worker else "/api/v1/deepdives", why=why.strip(),
+            path="/api/v1/deepdives/suggest" if worker else "/api/v1/deepdives", why=why,
         )
     if moment == "check_vulnerable":
         return None     # the call asked for a decision (Api/routers/checklist.py)
@@ -150,7 +148,12 @@ def _deepdive(moment, project, agent, ctx) -> NextAction | None:
     )
 
 
+# An oracle is a standing offer, not a fallback for anything: another model to ask
+# one technical question when you are stuck or lack knowledge. These are the moments
+# where being stuck is most likely; it can always be reached through GET /oracles.
 _ORACLE_WHY = {
+    "check_focused": "A high-risk check. Test it yourself, but if you get stuck on a single technical point, an "
+                     "oracle can give a second opinion or knowledge you lack -- one self-contained question. ",
     "check_warning": "This is suspicious but unconfirmed. If your own tests can't settle it, an oracle can give a "
                      "second opinion: is it real, and how could you prove it? ",
     "check_failed": "The check could not run. An oracle may know another way to test it. ",
@@ -159,6 +162,8 @@ _ORACLE_WHY = {
 
 def _oracle(moment, project, agent, ctx) -> NextAction | None:
     if not project.oracles:
+        return None
+    if moment == "check_focused" and (ctx.get("check") or {}).get("risk_potential") != "high":
         return None
     return NextAction(
         action="consider_oracle", method="GET", path="/api/v1/oracles",

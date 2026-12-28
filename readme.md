@@ -43,6 +43,7 @@ After start:
 - simple to extend with other agents (scope control agent or reporter agent)
 - checklists prevent missed tests, endpoint lists prevent missed scope
 - professional workflows and checklists, refined over years of real testing
+- oracle agents can get prompted by cheaper or slower agents
 
 **All in all it comes down to:**
 - LLM token stream (thinking) -> ChatGPT (talking) -> Claude Code agent (acting) -> Workflows (working)

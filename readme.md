@@ -53,8 +53,6 @@ The tool is independent of the workflows, checklists, agents, and models you use
 
 # Technical details
 
-A screen recording of a real run, from the agent's terminal to the web UI: [technical-details.gif](Media/technical-details.gif) · [shiftGRID demo on X](https://x.com/_shiftgrid/status/2083610857854931267)
-
 shiftGRID runs on two local ports: a web UI for the human operator and an API for agents. Agents start at `/api/v1/help`; the full spec is at `/api/v1/openapi.json`. Several agents can work one project at once, so every request carries `X-Agent-Id` and `X-Agent-Alias` headers.
 
 Projects are stored in `~/shiftgrid-projects`. Run `shiftgrid -h` for the options: host, ports, projects folder, and a password and API token (always on beyond localhost, optional on it).

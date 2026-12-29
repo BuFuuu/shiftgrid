@@ -48,15 +48,17 @@ def scope_save():
 
 @scope_bp.post("/project/effort")
 def set_effort():
-    """Turn one effort option (notes, deepdives, agents, coverage) on or off"""
+    """Set one effort option: notes, deepdives, agents and coverage are on or off,
+    leads is off, warnings or all."""
     r = _require_loaded()
     if r:
         return r
     s = service()
     project = s.current
+    option = request.form.get("option", "")
     raw = request.form.get("on", "").strip().lower()
     try:
-        s.set_effort(project, request.form.get("option", ""), raw in ("1", "true", "on", "yes"))
+        s.set_effort(project, option, raw if option == "leads" else raw in ("1", "true", "on", "yes"))
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     s.save(project)

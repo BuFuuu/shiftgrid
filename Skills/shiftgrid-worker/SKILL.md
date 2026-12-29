@@ -47,8 +47,13 @@ notes, observations or findings.
    observations, raw captures of real tool output, the `command_log`, the result
    status (which commits the item), and the notes diff when the project requires
    one. A deepdive intent ends with exactly one fact.
-5. **Findings**: raise one for every confirmed weakness, with evidence.
-6. **A lead worth following in depth?** Suggest a deepdive
+5. **Something looks a bit off?** Set the check to `warning`, and do so generously: an
+   answer you can't explain, a protection you only tried the simple way, an idea you did
+   not test. `passed` is only for a check with no question left. shiftGRID then suggests
+   a deepdive to the planner by itself, so don't suggest a second one. If it also drafted
+   a consultation, write its question when one technical point is unexplained.
+6. **Findings**: raise one for every confirmed weakness, with evidence.
+7. **A lead worth following in depth?** Suggest a deepdive
    (`POST /api/v1/deepdives/suggest`); the planner decides. A check you set to
    `vulnerable` needs that choice as `deepdive_decision`, yes or no, with the reason.
 
@@ -58,10 +63,10 @@ planner.
 
 ## Oracles
 
-Test on your own first. When that stalls, you may consult a registered **oracle** for
-help on your item: a second opinion or a fact you lack. `GET /api/v1/oracles` lists them; consult one
-with `POST /api/v1/oracle/{id}/consult` (one self-contained prompt plus a 3-10 word
-title), then poll `GET /api/v1/consultation/{id}` for the answer. No earlier context
+After a `warning`, or when your own tests stall, you may suggest asking a registered **oracle** for
+help on your item: a second opinion or a fact you lack. `GET /api/v1/oracles` lists them; suggest
+the question with `POST /api/v1/oracle/{id}/consult/suggest` (one self-contained prompt, a 3-10
+word title and `why`). The planner sends it; then poll `GET /api/v1/consultation/{id}` for the answer. No earlier context
 is carried over, so put everything into the prompt. It may reject. Send
 `X-Agent-Model` so the request is attributed. If none is registered, carry on.
 

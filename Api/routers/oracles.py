@@ -19,16 +19,20 @@ from Application import ProjectService
 from Domain.project.oracles import CONSULTATION_STATUSES
 
 from ..deps import Agent, record_presence, require_agent, require_loaded
+from ..hints import ASSUMPTION_FREE_QUESTION
 from ..oracle_schemas import (
+    AcceptConsultRequest,
     AnswerConsultationRequest,
     Consultation,
     ConsultationsListResponse,
     ConsultRequest,
+    DismissConsultRequest,
     OracleRegistration,
     OracleSummary,
     OraclesListResponse,
     RegisterOracleRequest,
     RejectConsultationRequest,
+    SuggestConsultRequest,
 )
 from ..schemas import DeleteResponse, NextAction
 
@@ -74,6 +78,26 @@ def _summary(oracle: dict, consultations: list[dict]) -> OracleSummary:
 
 def _consultation_next(c: dict) -> NextAction | None:
     """The call that moves this consultation forward, for whoever reads it."""
+    if c["status"] == "suggested" and not c["prompt"]:
+        return NextAction(
+            action="decide_consultation", method="POST", path=f"/api/v1/consultation/{c['id']}/accept",
+            why="shiftGRID drafted this after a check's result; only the question is missing. The planner or operator "
+                f"writes and sends it here, or dismisses it (POST /api/v1/consultation/{c['id']}/dismiss with a reason). "
+                + ASSUMPTION_FREE_QUESTION,
+            example_body={"prompt": "one self-contained, neutral, technical question", "prompt_title": "3-10 words"},
+        )
+    if c["status"] == "suggested":
+        return NextAction(
+            action="decide_consultation",
+            method="POST",
+            path=f"/api/v1/consultation/{c['id']}/accept",
+            why=(
+                "A worker suggested asking an oracle this. The planner or operator sends it "
+                f"(POST .../accept) or dismisses it (POST /api/v1/consultation/{c['id']}/dismiss "
+                "with a reason). Send the question rephrased. " + ASSUMPTION_FREE_QUESTION
+            ),
+            example_body={"prompt": "the same question without its assumptions", "prompt_title": "3-10 words"},
+        )
     if c["status"] == "pending":
         return NextAction(
             action="await_or_answer",
@@ -160,6 +184,7 @@ def register_oracle(
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    service.oracle_registered(p)
     service.save(p)
     if agent.minted:
         record_presence(service, agent, request.method, "/api/v1/oracles")
@@ -246,6 +271,83 @@ def consult_oracle(
     return _view(c)
 
 
+@router.post("/oracle/{oracle_id}/consult/suggest", response_model=Consultation, status_code=201)
+def suggest_consultation(
+    oracle_id: str,
+    body: SuggestConsultRequest,
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Suggest asking an oracle (worker): a question worth a second opinion, with
+    `why`. The planner sends it (POST /api/v1/consultation/{id}/accept) or
+    dismisses it. Only neutral, technical questions are allowed — no pentest
+    terms, no target details, no testing context. The consultation starts
+    `suggested`; it is not sent until the planner accepts it."""
+    p = service.current
+    if not p.oracles:
+        raise HTTPException(status_code=409, detail={"error": "no_oracle_registered", "message": _NO_ORACLE_MESSAGE})
+    if p.get_oracle(oracle_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"unknown oracle {oracle_id} — GET /api/v1/oracles lists the registered ones",
+        )
+    model = (agent.model or body.model or "").strip() or None
+    asked_by = {"id": agent.id, "alias": agent.alias}
+    if model:
+        asked_by["model"] = model
+    try:
+        c = p.suggest_consultation(oracle_id, body.prompt, body.prompt_title, body.why, asked_by=asked_by,
+                                   draft_id=body.consultation_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404 if str(e).startswith("unknown") else 400, detail=str(e))
+    service.save(p)
+    return _view(c)
+
+
+@router.post("/consultation/{consultation_id}/accept", response_model=Consultation)
+def accept_consultation(
+    consultation_id: str,
+    body: AcceptConsultRequest,
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Send a suggested consultation to the oracle (planner): it becomes pending
+    and the oracle answers or rejects it. Pass `oracle_id` to retarget it. Always
+    send `prompt` and `prompt_title`: the suggested question rephrased, with its
+    observations but without its assumptions, or your own for a draft by shiftGRID."""
+    p = service.current
+    asked_by = {"id": agent.id, "alias": agent.alias}
+    if agent.model:
+        asked_by["model"] = agent.model
+    try:
+        c = p.accept_consultation(consultation_id, oracle_id=body.oracle_id, prompt=body.prompt,
+                                  prompt_title=body.prompt_title, asked_by=asked_by)
+    except ValueError as e:
+        msg = str(e)
+        code = 404 if msg.startswith("unknown") else (409 if msg.startswith(("consultation", "oracle")) else 400)
+        raise HTTPException(status_code=code, detail=msg)
+    service.save(p)
+    return _view(c)
+
+
+@router.post("/consultation/{consultation_id}/dismiss", response_model=Consultation)
+def dismiss_consultation(
+    consultation_id: str,
+    body: DismissConsultRequest,
+    service: ProjectService = Depends(require_loaded),
+    agent: Agent = Depends(require_agent),
+):
+    """Decline a suggested consultation (planner), with a reason. Nothing is sent
+    to the oracle."""
+    p = service.current
+    try:
+        c = p.dismiss_consultation(consultation_id, body.reason)
+    except ValueError as e:
+        raise HTTPException(status_code=404 if str(e).startswith("unknown") else 409, detail=str(e))
+    service.save(p)
+    return _view(c)
+
+
 @router.get("/oracle/{oracle_id}/inbox", response_model=ConsultationsListResponse)
 def oracle_inbox(oracle_id: str, service: ProjectService = Depends(require_loaded), agent: Agent = Depends(require_agent)):
     """An oracle polls here for the prompts waiting on it (its pending
@@ -253,7 +355,8 @@ def oracle_inbox(oracle_id: str, service: ProjectService = Depends(require_loade
     p = service.current
     if p.get_oracle(oracle_id) is None:
         raise HTTPException(status_code=404, detail=f"unknown oracle {oracle_id}")
-    pending = [_view(c) for c in p.oracle_consultations(oracle_id) if c["status"] == "pending"]
+    # `why` is for the planner. An oracle gets the question, never the testing context.
+    pending = [_view({**c, "why": None}) for c in p.oracle_consultations(oracle_id) if c["status"] == "pending"]
     return ConsultationsListResponse(
         consultations=pending,
         message="" if pending else "No prompts are waiting on this oracle.",

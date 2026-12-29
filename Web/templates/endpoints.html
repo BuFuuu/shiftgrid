@@ -49,7 +49,7 @@
   {% set obs_text = r.observations or '' %}
   <li id="endpoint-check-{{ item.id }}-{{ a.id }}" class="step-row endpoint-check-step status-row-{{ status_class }}">
     <div class="step-row-main">
-      <strong class="step-title">{{ item.title }} <span class="muted small">({{ item.category_name }})</span></strong>
+      <strong class="step-title">{{ check_title(item, '(' ~ item.category_name ~ ')') }}</strong>
       <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-status-form">
         <input type="hidden" name="return_to" value="endpoints">
         <input type="hidden" name="endpoint_id" value="{{ a.id }}">

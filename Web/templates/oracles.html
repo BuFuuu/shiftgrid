@@ -12,6 +12,8 @@
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><polyline points="12 7 12 12 15 14"/></svg>
 {% elif s == 'answered' %}
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><polyline points="8.5 12.3 11 14.8 15.5 9.5"/></svg>
+{% elif s == 'suggested' %}
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>
 {% else %}
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><line x1="6.2" y1="6.2" x2="17.8" y2="17.8"/></svg>
 {% endif %}
@@ -103,12 +105,19 @@
   </div>
 </div>
 
+{% macro oracle_select(c) -%}
+{% if oracles | length > 1 or (oracles and c.oracle_id not in (oracles | map(attribute='id') | list)) %}
+<label><span>Oracle</span><select name="oracle_id">{% for o in oracles %}<option value="{{ o.id }}"{% if o.id == c.oracle_id %} selected{% endif %}>{{ o.nickname }} ({{ o.model }})</option>{% endfor %}</select></label>
+{% endif %}
+{%- endmacro %}
+
 {# ================= Consultation chronology ================= #}
-<section class="panel oracle-log-panel">
+<section class="panel oracle-log-panel" id="consultations">
   <div class="panel-head"><span class="oracle-head-title"><h2>Consultations</h2>{{ panel_help("When an agent (or you) consults an oracle, the prompt and its answer are logged here. Hover a prompt to see the answer's summary.") }}</span></div>
-  <div class="checklist-toolbar oracle-log-toolbar" id="consultations">
+  {% if consultations %}
+  <div class="checklist-toolbar oracle-log-toolbar">
     <div class="check-filter-stats endpoint-filter-stats" aria-label="Filter by status">
-      {% for s in ['pending', 'answered', 'rejected'] %}
+      {% for s in ['suggested', 'pending', 'answered', 'rejected', 'dismissed'] %}
         <div class="check-filter-stat f-{{ s }}" data-status="{{ s }}" role="button" tabindex="0" aria-pressed="false" title="Show only {{ s }} consultations">
           <div class="check-filter-stat-icon">{{ status_icon(s) }}</div>
           <div class="check-filter-stat-num">{{ counts[s] }}</div>
@@ -120,6 +129,7 @@
     <div class="check-action-stats">{{ list_search_toggle('oracle-search') }}</div>
     {{ list_search_bar('oracle-search', '.consultation-card', placeholder='Search prompts, answers, models…') }}
   </div>
+  {% endif %}
 
   {% if not consultations %}
     <div class="findings-empty oracle-empty">
@@ -129,7 +139,7 @@
   {% else %}
   <div class="consultation-list">
     {% for c in consultations %}
-    {% set tip = c.answer_summary if c.status == 'answered' else (c.reject_reason if c.status == 'rejected' else 'Awaiting the oracle’s answer…') %}
+    {% set tip = c.answer_summary if c.status == 'answered' else (c.reject_reason if c.status in ('rejected', 'dismissed') else (c.why if c.status == 'suggested' else 'Awaiting the oracle’s answer…')) %}
     <details id="consultation-{{ c.id }}" class="endpoint-card consultation-card cons-{{ c.status }}" data-status="{{ c.status }}">
       <summary>
         <div class="endpoint-summary-main">
@@ -149,7 +159,8 @@
       </summary>
       <div class="endpoint-details consultation-details">
         <dl class="cons-meta">
-          <dt>Prompt</dt><dd class="cons-prompt">{{ c.prompt }}</dd>
+          {% if c.prompt %}<dt>Prompt</dt><dd class="cons-prompt">{{ c.prompt }}</dd>{% endif %}
+          {% if c.suggested_as %}<dt>Suggested as</dt><dd class="cons-prompt">{{ c.suggested_as.prompt }}</dd>{% endif %}
           {% if c.status == 'answered' %}
             <dt>Answer</dt>
             <dd>
@@ -159,6 +170,10 @@
             </dd>
           {% elif c.status == 'rejected' %}
             <dt>Rejected</dt><dd class="cons-reject">{{ c.reject_reason }}</dd>
+          {% elif c.status == 'dismissed' %}
+            <dt>Dismissed</dt><dd class="cons-reject">{{ c.reject_reason }}</dd>
+          {% elif c.status == 'suggested' %}
+            <dt>Why</dt><dd>{{ c.why }}</dd>
           {% endif %}
         </dl>
 
@@ -174,6 +189,30 @@
           <form method="post" action="{{ url_for('web.reject_consultation', consultation_id=c.id) }}" class="inline-form cons-reject-form">
             <input type="text" name="reason" required placeholder="Reason to reject" aria-label="Reason to reject">
             <button class="btn small" type="submit">Reject</button>
+          </form>
+        </div>
+        {% endif %}
+
+        {% if c.status == 'suggested' %}
+        <div class="cons-pending-actions">
+          {% if c.prompt %}
+          <p class="muted small">Suggested by an agent — send it to the oracle, or dismiss it.</p>
+          <form method="post" action="{{ url_for('web.accept_consultation_suggestion', consultation_id=c.id) }}" class="form cons-answer-form">
+            {{ oracle_select(c) }}
+            <div class="cons-form-actions"><button class="btn small primary" type="submit">Send to oracle</button></div>
+          </form>
+          {% else %}
+          <p class="muted small">Suggested by shiftGRID after a check. Write the one technical question that is still open. The oracle sees nothing else, so leave out the target and the test.</p>
+          <form method="post" action="{{ url_for('web.accept_consultation_suggestion', consultation_id=c.id) }}" class="form cons-answer-form">
+            {{ oracle_select(c) }}
+            <label><span>Title <span class="muted small">(3–10 words)</span></span><input type="text" name="prompt_title" required placeholder="e.g. Meaning of a 500 on /export"></label>
+            <label><span>Question</span><textarea name="prompt" rows="3" required placeholder="Neutral and technical, e.g. how a framework builds a value"></textarea></label>
+            <div class="cons-form-actions"><button class="btn small primary" type="submit">Send to oracle</button></div>
+          </form>
+          {% endif %}
+          <form method="post" action="{{ url_for('web.dismiss_consultation_suggestion', consultation_id=c.id) }}" class="inline-form cons-reject-form">
+            <input type="text" name="reason" required placeholder="Why dismiss it?" aria-label="Reason to dismiss">
+            <button class="btn small" type="submit">Dismiss</button>
           </form>
         </div>
         {% endif %}

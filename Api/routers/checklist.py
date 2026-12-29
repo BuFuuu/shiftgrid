@@ -241,6 +241,7 @@ def put_check_observations(
     )
     _auto_focus_check(p, check_id, body.endpoint_id, agent)
     r = p.set_check_observations(check_id, body.observations, endpoint_id=body.endpoint_id, agent=agent.tag())
+    service.sync_lead(p, check_id, body.endpoint_id, create=())
     service.save(p)
     return SavedCheck(check_id=check_id, endpoint_id=body.endpoint_id, status=r["status"])
 
@@ -391,7 +392,7 @@ def put_check_status(
 
     def keep_decision():
         if decision:
-            p.set_deepdive_decision(check_id, body.endpoint_id, decision.start, decision.reason, agent.tag())
+            p.set_deepdive_decision(check_id, body.endpoint_id, decision.start, decision.reason, agent.tag(), body.status)
 
     try:
         with _notes_gate_if(p, needs_notes, body):
@@ -407,10 +408,12 @@ def put_check_status(
     except RunAgainError:
         keep_decision()
         keep_log()
+        service.sync_lead(p, check_id, body.endpoint_id, body.status)
         service.save(p)
         raise
     keep_decision()
     keep_log()
+    lead = service.sync_lead(p, check_id, body.endpoint_id)
     service.save(p)
     wf = service.workflow_for(p)
     if body.endpoint_id:
@@ -425,7 +428,10 @@ def put_check_status(
     moment = f"check_{body.status}"
     # The risk lives in the checklist definition, not in the project's copy of a check.
     check = service.source_checklist(p).items.get(check_id)
-    suggestions = (suggest(moment, p, agent, body.endpoint_id or check_id, check=check)
+    # Every warning or failed check is its own lead, also several on one endpoint.
+    item = (f"{check_id}@{body.endpoint_id}" if body.endpoint_id and body.status in ("warning", "failed")
+            else body.endpoint_id or check_id)
+    suggestions = (suggest(moment, p, agent, item, check=check, lead=lead)
                    if moment in MOMENTS else [])
     return CheckStatusUpdateResponse(
         next=next_action, suggestions=suggestions,

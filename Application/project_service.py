@@ -14,6 +14,8 @@ from Domain import (
     EFFORT_LEVELS,
     EFFORT_MAX,
     EFFORT_POINTS,
+    LEADS_POINTS,
+    LEAD_KINDS,
     EVIDENCE_DIRS,
     effort_level,
     ensure_builtin_checks,
@@ -105,25 +107,43 @@ class ProjectService:
             for step in phase.get("steps", [])
             if step.get("full_only")
         }
+        return self.low_risk_checks(project), steps
+
+    def low_risk_checks(self, project: Project) -> set[str]:
+        """The project's checks that are low-risk. The risk lives in the checklist
+        file, not in the project's copy of a check."""
         ids = {c["id"] for c in project.checklist}
         source = self.source_checklist(project)
-        checks = {cid for cid, i in source.items.items() if cid in ids and i.get("risk_potential") == "low"}
-        return checks, steps
+        return {cid for cid, i in source.items.items() if cid in ids and i.get("risk_potential") == "low"}
+
+    # ---- leads ----
+
+    def sync_lead(self, project: Project, check_id: str, endpoint_id: str | None = None, status: str | None = None,
+                  create: tuple[str, ...] = LEAD_KINDS) -> dict:
+        """To call after every change to a check's result, before saving: suggests a
+        deepdive and an oracle for it, or takes them back (Domain/project/leads.py)."""
+        return project.sync_lead(check_id, endpoint_id, check_id in self.low_risk_checks(project), status, create)
+
+    def oracle_registered(self, project: Project) -> None:
+        """Checks that got their result before there was an oracle get their consultation now."""
+        project.sync_all_leads(self.low_risk_checks(project), create=("consultation",))
 
     def effort(self, project: Project) -> dict:
-        """The four cost options, their points and the level they add up to."""
+        """The five cost options, their points and the level they add up to."""
         on = {
             "notes": project.notes_required,
             "deepdives": project.full_deepdives,
             "agents": project.multi_agent,
             "coverage": project.full_coverage,
+            "leads": project.auto_leads != "off",
         }
         # Nothing to cut: the option is fixed on "full".
         cuts = self._fast_cuts(project)
         locked = not any(cuts)
         if locked:
             on["coverage"] = True
-        points = sum(p for key, p in EFFORT_POINTS.items() if on[key])
+        points = sum(p for key, p in EFFORT_POINTS.items() if on[key] and key != "leads")
+        points += LEADS_POINTS[project.auto_leads]
         level = effort_level(points)
         return {
             "options": [
@@ -143,10 +163,15 @@ class ProjectService:
             "max": EFFORT_MAX,
             "level": level,
             "name": EFFORT_LEVELS[level][1],
+            "auto_leads": project.auto_leads,
         }
 
-    def set_effort(self, project: Project, key: str, value: bool) -> None:
-        if key == "notes":
+    def set_effort(self, project: Project, key: str, value: bool | str) -> None:
+        """`value` is on or off; for leads it is one of AUTO_LEADS_MODES."""
+        if key == "leads":
+            project.set_auto_leads(value)
+            project.sync_all_leads(self.low_risk_checks(project))
+        elif key == "notes":
             project.set_notes_required(value)
         elif key == "deepdives":
             project.set_full_deepdives(value)

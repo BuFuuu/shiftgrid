@@ -16,6 +16,7 @@ from .graph import (
     MAX_INTENTS_LIMIT,
     counted_intents,
     live_intents,
+    missing_intents,
     next_node_id,
 )
 
@@ -168,6 +169,7 @@ class DeepdivesMixin:
 
     def _start_deepdive(self, dd: dict, agent: dict | None) -> None:
         dd["status"] = "active"
+        dd["plan_first"] = True
         dd["started_at"] = _now()
         dd["started_by"] = agent
         dd["intents"].append({
@@ -181,10 +183,24 @@ class DeepdivesMixin:
             "created_by": agent,
         })
 
-    def accept_deepdive(self, deepdive_id: str, agent: dict | None = None) -> dict:
+    def accept_deepdive(self, deepdive_id: str, agent: dict | None = None, rephrased: dict | None = None) -> dict:
+        """Start a suggested deepdive. `rephrased` is its new title, goal and
+        origin, without the suggester's assumptions: every intent is built on
+        these, so a guess in them would never be tested. An agent has to send it
+        (the API requires it); the operator may accept a suggestion as it is.
+        The original text stays in `suggested_as`, for the operator only."""
         dd = self._deepdive(deepdive_id)
         if dd.get("status") != "suggested":
             raise ValueError(f"deepdive {deepdive_id} is {dd.get('status')}; only a suggested deepdive can be accepted")
+        if rephrased is not None:
+            title = _require_text(rephrased.get("title"), "title", max_words=TITLE_MAX_WORDS)
+            goal = _require_text(rephrased.get("goal"), "goal")
+            _validate_observations(goal, field="goal")
+            origin = _require_text(rephrased.get("origin"), "origin")
+            _validate_observations(origin, field="origin")
+            dd["suggested_as"] = {k: dd.get(k, "") for k in ("title", "goal", "origin", "why")}
+            # `why` argues for the lead, so it is where most guesses are.
+            dd.update(title=title, goal=goal, origin=origin, why="")
         self._start_deepdive(dd, agent)
         return dd
 
@@ -323,6 +339,13 @@ class DeepdivesMixin:
                 f"deepdive {deepdive_id} would have {remaining} intents (max {budget}); "
                 "complete it, abandon it, or drop open intents first"
             )
+        missing = missing_intents({**dd, "intents": [
+            *(i for i in dd["intents"] if i not in to_drop), *({"kind": "explore"} for _ in prepared)]})
+        if not operator and missing:
+            raise ValueError(
+                f"this deepdive needs {missing} more intent(s) before exploring starts: add different ways to reach "
+                "the goal, or different explanations of what was seen. No way left to try? Abandon it."
+            )
         live_after = len(live_intents(dd)) - len(to_drop) + len(prepared)
         if operator and to_drop and complete is None and live_after == 0:
             raise ValueError(
@@ -389,9 +412,15 @@ class DeepdivesMixin:
                     return key
         return None
 
-    def focus_intent(self, deepdive_id: str, intent_id: str, agent: dict | None = None) -> dict:
+    def focus_intent(self, deepdive_id: str, intent_id: str, agent: dict | None = None, operator: bool = False) -> dict:
         dd = self._active_deepdive(deepdive_id)
         intent = self._dd_intent(dd, intent_id)
+        missing = missing_intents(dd)
+        if missing and not operator:
+            raise ValueError(
+                f"plan first: add {missing} more intent(s) with POST /api/v1/deepdive/{deepdive_id}/reason, "
+                "each a different way to reach the goal. Then explore them one by one."
+            )
         if intent.get("status") not in ("open", "focused"):
             raise ValueError(f"intent {intent_id} is {intent.get('status')}; only an open intent can be focused")
         held = self._held_intent(agent, except_key=(deepdive_id, intent_id))
@@ -466,6 +495,7 @@ class DeepdivesMixin:
         endpoint_ids=None,
         replaces: str | None = None,
         command_log: list[dict] | None = None,
+        operator: bool = False,
     ) -> dict:
         """Write back what exploring one intent found: exactly one fact per
         intent. Claims the intent first when it is still open."""
@@ -481,7 +511,7 @@ class DeepdivesMixin:
         anchors = self._endpoint_anchors(endpoint_ids)
         old = self._current_fact(dd, replaces) if replaces else None
         if status == "open":
-            self.focus_intent(deepdive_id, intent_id, agent)
+            self.focus_intent(deepdive_id, intent_id, agent, operator=operator)
 
         now = _now()
         fact = {

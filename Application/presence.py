@@ -6,7 +6,8 @@ cause a write on every call). A restart clears it, which is the right meaning of
 "live" — nobody is present until they call again.
 
 An agent is "present" on exactly one menu section: the one its most recent API
-request maps to (see ``section_for``). ``by_section`` returns, per section, the
+request maps to (see ``section_for``). A request that belongs to no page, such as
+reading the credentials, leaves it where it was. ``by_section`` returns, per section, the
 agents active within the last 30 minutes, most-recently-active first. The nav
 decides glow/fade from each agent's timestamp on the client, so this module just
 reports timestamps and never has to be polled on a timer server-side.
@@ -39,8 +40,9 @@ _SECTION_RULES: list[tuple[str, str]] = [
     ("/api/v1/finding", "findings"),
     ("/api/v1/notes", "notes"),
 ]
-# Everything else (project info, scope, project list, bootstrap) maps here. The
-# sidebar shows no mark for it: it has no page an agent would be working on.
+# Everything else (project info, credentials, project list, bootstrap) maps here.
+# The sidebar shows no mark for it: it has no page an agent would be working on,
+# so ``record`` keeps the agent on the page it was on before.
 _FALLBACK = "scope"
 
 _LOCK = Lock()
@@ -70,9 +72,14 @@ def record(
     if not (agent_id or "").strip():
         return
     names = list(dict.fromkeys(n.strip()[:64] for n in (skills or "").split(",") if n.strip()))[:12]
+    now = time.time()
+    section = section_for(path)
     with _LOCK:
+        before = _SEEN.get(agent_id, {})
         # A request without the header keeps what the agent reported before.
-        names = names or _SEEN.get(agent_id, {}).get("skills", [])
+        names = names or before.get("skills", [])
+        if section == _FALLBACK and before and before["project_id"] == project_id and now - before["ts"] <= WINDOW_S:
+            section = before["section"]
         _SEEN[agent_id] = {
             "skills": names,
             "project_id": project_id,
@@ -81,8 +88,8 @@ def record(
             "role": role or "",
             "method": method,
             "path": path,
-            "section": section_for(path),
-            "ts": time.time(),
+            "section": section,
+            "ts": now,
         }
 
 

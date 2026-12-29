@@ -25,6 +25,8 @@ from .project import (
     EFFORT_LEVELS,
     EFFORT_MAX,
     EFFORT_POINTS,
+    LEADS_POINTS,
+    LEAD_KINDS,
     QUICK_MAX_INTENTS,
     effort_level,
 )
@@ -57,6 +59,8 @@ __all__ = [
     "EFFORT_LEVELS",
     "EFFORT_MAX",
     "EFFORT_POINTS",
+    "LEADS_POINTS",
+    "LEAD_KINDS",
     "QUICK_MAX_INTENTS",
     "effort_level",
 ]

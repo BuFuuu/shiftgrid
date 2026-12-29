@@ -13,8 +13,8 @@ IntentStatus = Literal["open", "focused", "explored", "dropped"]
 
 class CreateDeepdiveRequest(StrictRequest):
     title: str = Field(description="Short name of the lead, e.g. 'SQL injection to admin login'.")
-    goal: str = Field(description="What reaching the end means, concretely enough to prove with facts.")
-    origin: str = Field("", description="Where we start: what is already known (finding, check result, fact).")
+    goal: str = Field(description="The open question about this feature, concrete enough to settle with facts: confirm a weakness or rule it out.")
+    origin: str = Field("", description="The feature to dig into and what has been observed about it (finding, check result, fact): the observations, not a conclusion drawn from them.")
     endpoint_ids: list[str] = Field(default_factory=list, description="Endpoints this deepdive is about.")
     max_intents: int | None = Field(None, description="Intent budget (default 25, max 100; at most 5 if the project keeps deepdives short).")
 
@@ -25,6 +25,15 @@ class SuggestDeepdiveRequest(StrictRequest):
     why: str = Field(description="Why this lead is worth a deepdive — what you saw.")
     origin: str = ""
     endpoint_ids: list[str] = Field(default_factory=list)
+
+
+class AcceptDeepdiveRequest(StrictRequest):
+    """The suggestion in your own words, without its assumptions."""
+
+    title: str = Field(description="Short name of what is looked into, not of a suspected cause (max 25 words).")
+    goal: str = Field(description="The open question, asked so that any answer is possible. It names no suspected cause or construction.")
+    origin: str = Field(description="Only what was observed: what was sent, what came back. Leave out every guess, explanation and "
+                        "'probably' of the suggestion, also those stated as fact. A guess worth checking becomes an intent.")
 
 
 class CloseDeepdiveRequest(StrictRequest):
@@ -40,7 +49,7 @@ class FocusReasonRequest(StrictRequest):
 
 
 class NewIntent(StrictRequest):
-    title: str = Field(description="The direction to explore, as one short instruction (max 25 words).")
+    title: str = Field(description="The direction to explore, as one short instruction (max 25 words). It may test an assumption, but not take one for granted.")
     from_facts: list[str] = Field(
         default_factory=list,
         description="Fact ids this intent grows from (e.g. ['f2']); empty = from the origin.",
@@ -55,7 +64,7 @@ class CompleteDeepdive(StrictRequest):
 
 class ReasonRequest(StrictRequest):
     plan: str | None = Field(None, description="Replace the deepdive's short plan (max 200 words); omit to keep it.")
-    intents: list[NewIntent] = Field(default_factory=list, description="New intents to explore.")
+    intents: list[NewIntent] = Field(default_factory=list, description="New intents to explore. It can make sense to think outside the box for some of them.")
     drop_intents: list[str] = Field(default_factory=list, description="Open intents that are no longer worth it.")
     complete: CompleteDeepdive | None = Field(None, description="Set when the goal is proven.")
 
@@ -101,6 +110,7 @@ class DeepdiveSummary(BaseModel):
     goal: str
     status: DeepdiveStatus
     needs_reasoning: bool
+    missing_intents: int = Field(0, description="Intents to add (POST .../reason) before any can be explored.")
     reason_focused_by: dict[str, Any] | None = None
     intents: dict[str, int] = Field(description="Intent count per status.")
     fact_count: int

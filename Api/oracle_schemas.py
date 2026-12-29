@@ -12,7 +12,7 @@ from .schemas import NextAction, StrictRequest
 
 TokenSpeed = Literal["slow", "medium", "fast"]
 SafeguardLevel = Literal["none", "low", "moderate", "high"]
-ConsultationStatus = Literal["pending", "answered", "rejected"]
+ConsultationStatus = Literal["suggested", "pending", "answered", "rejected", "dismissed"]
 
 
 class RegisterOracleRequest(StrictRequest):
@@ -80,7 +80,8 @@ class OraclesListResponse(BaseModel):
 class ConsultRequest(StrictRequest):
     prompt: str = Field(
         description="The single question to ask. One prompt at a time — no earlier conversation "
-        "or context window is carried to the oracle; it sees only this prompt."
+        "or context window is carried to the oracle; it sees only this prompt. Only neutral, "
+        "technical questions are allowed: no pentest terms, no target details, no testing context."
     )
     prompt_title: str = Field(description="A fitting 3-10 word title for this prompt.")
     model: str | None = Field(
@@ -88,6 +89,29 @@ class ConsultRequest(StrictRequest):
         description="Your own model, recorded on the request. Prefer the X-Agent-Model header; "
         "send it here only if you cannot set that header.",
     )
+
+
+class SuggestConsultRequest(ConsultRequest):
+    why: str = Field(description="Why this is worth an oracle — what you saw, in one sentence.")
+    consultation_id: str | None = Field(
+        None, description="The draft shiftGRID made for your check, if its response named one: your question goes into it."
+    )
+
+
+class AcceptConsultRequest(StrictRequest):
+    oracle_id: str | None = Field(
+        None, description="Send to a different oracle than suggested; omit to keep the one picked."
+    )
+    prompt: str = Field(
+        description="The question, in your own words; it replaces the suggested one. Keep observations, but strip every "
+        "assumption: a guess in the question comes back as the answer. Only neutral, technical questions: no pentest "
+        "terms, no target details.",
+    )
+    prompt_title: str = Field(description="A fitting 3-10 word title, free of assumptions too.")
+
+
+class DismissConsultRequest(StrictRequest):
+    reason: str = Field(description="Why this suggestion is not worth asking an oracle.")
 
 
 class AnswerConsultationRequest(StrictRequest):
@@ -109,6 +133,7 @@ class Consultation(BaseModel):
     oracle_model: str = ""
     prompt: str
     prompt_title: str
+    why: str | None = None
     status: ConsultationStatus
     answer: str | None = None
     answer_title: str | None = None

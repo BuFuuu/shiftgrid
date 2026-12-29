@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 
 from ._shared import *  # noqa: F401,F403
-from .deepdive import needs_reasoning
+from .deepdive import missing_intents, needs_reasoning
 
 
 # Asking for work (GET /work, GET /work/all). Read-only: lists the open items an
@@ -15,7 +15,7 @@ from .deepdive import needs_reasoning
 # Active deepdives are not tied to a phase: their Reason tasks and open intents
 # are listed in both views.
 
-_WORK_KIND_ORDER = {"step": 0, "global_check": 1, "endpoint": 2, "deepdive_reason": 3, "intent": 4}
+_WORK_KIND_ORDER = {"step": 0, "global_check": 1, "endpoint": 2, "deepdive_reason": 3, "intent": 4, "suggestions": 5}
 
 # Which items the one resolver (resolve_next_step) is pointing at right now.
 _RESOLVER_KIND = {"work_checklist": "global_check", "test_endpoints": "endpoint"}
@@ -193,6 +193,7 @@ class WorkMixin:
         for dd in self.active_deepdives():
             holder = dd.get("reason_focused_by")
             mine = bool(holder and agent_id and holder.get("id") == agent_id)
+            missing = missing_intents(dd)
             if needs_reasoning(dd) or mine:
                 taken = bool(holder) and not mine
                 item = self._work_item(
@@ -200,7 +201,9 @@ class WorkMixin:
                     phase=None, status="focused" if holder else "needs reasoning", focused_by=holder,
                     can_focus=not taken,
                     note=(f"Being reasoned about by {holder.get('alias') or holder.get('id')} "
-                          "(one agent at a time).") if taken else "New facts since the last reasoning.",
+                          "(one agent at a time).") if taken else (
+                              f"Add {missing} more intent(s), then explore them." if missing
+                              else "New facts since the last reasoning."),
                     focus={"method": "POST", "path": f"/api/v1/deepdive/{dd['id']}/reason/focus", "example_body": None},
                     agent_id=agent_id,
                 )
@@ -213,8 +216,8 @@ class WorkMixin:
                 focused_by = intent.get("focused_by") if intent.get("status") == "focused" else None
                 item = self._work_item(
                     workflow, kind="intent", item_id=intent["id"], title=intent["title"], phase=None,
-                    status=intent.get("status"), focused_by=focused_by, can_focus=True,
-                    note=self._focused_note(focused_by) or f"Deepdive: {dd['title']}.",
+                    status=intent.get("status"), focused_by=focused_by, can_focus=not missing,
+                    note="Its deepdive needs its first intents before." if missing else self._focused_note(focused_by) or f"Deepdive: {dd['title']}.",
                     focus={"method": "POST",
                            "path": f"/api/v1/deepdive/{dd['id']}/intent/{intent['id']}/focus",
                            "example_body": None},
@@ -224,6 +227,29 @@ class WorkMixin:
                 out.append(item)
         return out
 
+    def _suggestions_item(self, workflow: Workflow, agent_id: str | None) -> list[dict]:
+        """Everything that waits to be accepted or dismissed, as one item: there can
+        be many, and they are decided together. It never blocks anything."""
+        found = {
+            name: n for name, items in (("deepdive", self.deepdives), ("consultation", self.consultations))
+            if (n := sum(1 for i in items if i.get("status") == "suggested"))
+        }
+        if not found:
+            return []
+        paths = [f"/api/v1/{name}s?status=suggested" for name in found]
+        item = self._work_item(
+            workflow, kind="suggestions", item_id="suggestions",
+            title="Decide on " + " and ".join(f"{n} suggested {name}{'' if n == 1 else 's'}" for name, n in found.items()),
+            phase=None, status="suggested", focused_by=None, can_focus=True,
+            note="Accept what is still unexplained or untested; dismiss what is explained or covered, with a reason. "
+                 "Accepting means rephrasing: keep the observations, strip every assumption."
+                 + (f" Consultations: GET {paths[1]}." if len(paths) > 1 else ""),
+            focus={"method": "GET", "path": paths[0], "example_body": None},
+            agent_id=agent_id,
+        )
+        item["for_role"] = "planner"
+        return [item]
+
     def open_work(self, workflow: Workflow, all_phases: bool = False, agent_id: str | None = None,
                   role: str | None = None) -> list[dict]:
         """Open work an agent could focus next.
@@ -232,7 +258,8 @@ class WorkMixin:
         phase (and of any phase the operator reopened), open global checks while
         the current phase is the checklist phase, and open endpoints while it is
         the endpoint phase. Active deepdives (Reason tasks and open intents) are
-        not tied to a phase and are in both views.
+        not tied to a phase and are in both views, and so are the suggestions that
+        wait for a decision (one item for all).
 
         all_phases=True (GET /work/all) lists open work from every phase. Items
         outside the current phase carry a `note`; steps of a phase that has not
@@ -266,6 +293,7 @@ class WorkMixin:
         if all_phases or current_kind == "endpoint":
             items.extend(self._open_endpoint_items(workflow, agent_id))
         items.extend(self._open_deepdive_items(workflow, agent_id))
+        items.extend(self._suggestions_item(workflow, agent_id))
 
         # Recommendation comes from the one resolver, so /work never disagrees
         # with /workflow/now or the UI's next-action button.

@@ -53,8 +53,8 @@
     </div>
     <form method="post" action="{{ url_for('web.add_deepdive') }}" class="form endpoint-modal-form">
       <label><span>Title</span><input type="text" name="title" required placeholder="e.g. SQL injection to admin login"></label>
-      <label><span>Goal</span><textarea name="goal" rows="3" required placeholder="What reaching the end means, concretely enough to prove with facts."></textarea></label>
-      <label><span>Origin</span><textarea name="origin" rows="3" placeholder="Where we start: what is already known (a finding, a check result...)."></textarea></label>
+      <label><span>Goal</span><textarea name="goal" rows="3" required placeholder="The open question about this feature, concrete enough to settle with facts: confirm a weakness or rule it out."></textarea></label>
+      <label><span>Origin</span><textarea name="origin" rows="3" placeholder="The feature to dig into and what has been observed (a finding, a check result...): observations, not a conclusion."></textarea></label>
       <label class="dd-budget-field"><span>Intent budget</span><input type="number" name="max_intents" value="{{ project.intent_budget({}) }}" min="1" max="{{ 100 if project.full_deepdives else project.intent_budget({}) }}" required></label>
       {{ endpoint_pick() }}
       <div class="actions"><button class="btn primary" type="submit">Start deepdive</button></div>
@@ -99,7 +99,7 @@
       </div>
       <div class="endpoint-summary-meta">
         <span class="pill dd-status-pill dd-status-pill-{{ dd.status }}">{{ dd.status }}</span>
-        {% if sm.needs_reasoning and not sm.reason_focused_by %}<span class="pill dd-reason-pill" data-tooltip="New facts arrived since the last reasoning">needs reasoning</span>{% endif %}
+        {% if sm.needs_reasoning and not sm.reason_focused_by %}<span class="pill dd-reason-pill" data-tooltip="{{ 'Agents add ' ~ sm.missing_intents ~ ' more before they explore any' if sm.missing_intents else 'New facts arrived since the last reasoning' }}">{{ 'needs intents' if sm.missing_intents else 'needs reasoning' }}</span>{% endif %}
         {{ focus_mark(sm.reason_focused_by, 'Reasoning:', inline=True) }}
         {% if dd.status in ('complete', 'abandoned', 'dismissed') and dd.closed_at %}
           <span class="done-at-stamp" title="{{ dd.status | capitalize }}">
@@ -121,6 +121,7 @@
         <dt>Goal</dt><dd>{{ dd.goal }}</dd>
         {% if dd.origin %}<dt>Origin</dt><dd>{{ dd.origin }}</dd>{% endif %}
         {% if dd.why %}<dt>Why</dt><dd>{{ dd.why }}</dd>{% endif %}
+        {% if dd.suggested_as %}<dt>Suggested as</dt><dd>{% for text in [dd.suggested_as.title, dd.suggested_as.goal, dd.suggested_as.origin, dd.suggested_as.why] if text %}<div>{{ text }}</div>{% endfor %}</dd>{% endif %}
         {% if dd.plan %}<dt>Plan</dt><dd class="dd-plan">{{ dd.plan }}</dd>{% endif %}
         {% if dd.outcome %}<dt>{{ 'Outcome' if dd.status == 'complete' else 'Reason' }}</dt><dd>{{ dd.outcome }}</dd>{% endif %}
         {% if dd.endpoint_ids %}

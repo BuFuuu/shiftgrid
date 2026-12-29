@@ -2,23 +2,26 @@ from __future__ import annotations
 
 from ._shared import *  # noqa: F401,F403
 
-# The four project options that decide how much a test costs in tokens and time.
+# The five project options that decide how much a test costs in tokens and time.
 # Every option reads the same way: on = more thorough and more expensive, off =
 # faster and cheaper. All off is the cheapest test (0 points), all on is full
-# testing (27). Agents outweighs notes and deepdives together, and coverage
+# testing (31). Leads has a stop in between (LEADS_POINTS). Agents outweighs
+# notes, deepdives and leads together, and coverage
 # outweighs agents. Points are never shown to the operator, only the level they add
 # up to and the bars of the meter on the Scope page.
 EFFORT_POINTS = {
     "notes": 2,       # finishing a step, global check or endpoint needs a notes diff
     "deepdives": 3,   # full intent budget instead of QUICK_MAX_INTENTS
+    "leads": 4,       # shiftGRID suggests deepdives and oracles after a result (leads.py)
     "agents": 10,     # several agents instead of one
     "coverage": 12,   # whole checklist and workflow instead of leaving out low risk
 }
 EFFORT_MAX = sum(EFFORT_POINTS.values())
+LEADS_POINTS = {"off": 0, "warnings": 2, "all": EFFORT_POINTS["leads"]}
 
-# (highest number of points, name), cheapest first: nothing on, only the small
+# (highest number of points, name), cheapest first: next to nothing on, only the small
 # options, one of the big two, a full checklist with more, everything.
-EFFORT_LEVELS = ((0, "Skim"), (5, "Swifty"), (15, "Steady"), (25, "Thorough"), (EFFORT_MAX, "Full grid"))
+EFFORT_LEVELS = ((2, "Skim"), (9, "Swifty"), (18, "Steady"), (30, "Thorough"), (EFFORT_MAX, "Full grid"))
 
 # Intents per deepdive while the deepdives option is off.
 QUICK_MAX_INTENTS = 5

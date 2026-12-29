@@ -73,6 +73,7 @@ PURPOSE_OF_CALL: dict[tuple[str, str], str] = {
     ("POST", f"{_P}/deepdive/{{deepdive_id}}/fact/{{fact_id}}/artifacts"): "anytime",
     ("GET", f"{_P}/oracles"): "anytime",
     ("POST", f"{_P}/oracle/{{oracle_id}}/consult"): "anytime",
+    ("POST", f"{_P}/oracle/{{oracle_id}}/consult/suggest"): "anytime",
     ("GET", f"{_P}/consultation/{{consultation_id}}"): "anytime",
     # ---- manage --------------------------------------------------------------
     ("POST", f"{_P}/workflow/phases/{{phase_id}}/context"): "manage",
@@ -85,6 +86,8 @@ PURPOSE_OF_CALL: dict[tuple[str, str], str] = {
     ("DELETE", f"{_P}/feature-groups/{{group_id}}"): "manage",
     ("POST", f"{_P}/deepdive/{{deepdive_id}}/accept"): "manage",
     ("POST", f"{_P}/deepdive/{{deepdive_id}}/dismiss"): "manage",
+    ("POST", f"{_P}/consultation/{{consultation_id}}/accept"): "manage",
+    ("POST", f"{_P}/consultation/{{consultation_id}}/dismiss"): "manage",
     ("POST", f"{_P}/deepdive/{{deepdive_id}}/abandon"): "manage",
     ("PUT", f"{_P}/deepdive/{{deepdive_id}}/max-intents"): "manage",
     ("DELETE", f"{_P}/finding/{{finding_id}}"): "manage",
@@ -131,11 +134,13 @@ MOMENTS: dict[str, Moment] = {
     "check_passed": Moment("Check passed", {}, "global"),
     "check_vulnerable": Moment("Check vulnerable", {
         "finding": "Write the weakness up now.",
-        "deepdive": "No reminder: the call itself asks for a yes or no with a reason."}, "global"),
+        "deepdive": "No reminder: the call itself asks for a yes or no with a reason.",
+        "oracle": "A technical point about the confirmed weakness you can't explain. Only when an oracle is registered and leads are set to every result."}, "global"),
     "check_warning": Moment("Check warning", {
-        "oracle": "Is it real? Only when an oracle is registered.",
-        "deepdive": "If it holds up and could go further."}, "global"),
+        "deepdive": "Names the deepdive shiftGRID suggested for it. Not when the call already carried a decision.",
+        "oracle": "Names the consultation shiftGRID drafted; the question is missing. Only when an oracle is registered."}, "global"),
     "check_failed": Moment("Check failed", {
+        "deepdive": "Names the deepdive shiftGRID suggested: try the other ways to test it.",
         "oracle": "How else could it be tested? Only when an oracle is registered."}),
     "finding_created": Moment("Finding created", {
         "evidence": "Attach raw output or a screenshot. Not for planners.",

@@ -14,6 +14,7 @@ through it:
              graph, then add intents, drop intents, update the plan, or complete
              it (naming the facts that prove the goal). One agent at a time.
   - Bootstrap: a new deepdive starts with one intent that tries the goal directly.
+             Before anything is explored, Reason adds the first other directions.
 
     graph.py   pure rules: ids, levels/columns for drawing, summaries
     digest.py  what the rest of shiftGRID sees: the notes digest, facts per endpoint
@@ -28,6 +29,7 @@ from .graph import (
     ATTACK_CHAIN_FINAL_STEPS,
     graph_layout,
     deepdive_summary,
+    missing_intents,
     needs_reasoning,
 )
 from .digest import notes_digest, facts_by_endpoint
@@ -43,6 +45,7 @@ __all__ = [
     "ATTACK_CHAIN_FINAL_STEPS",
     "graph_layout",
     "deepdive_summary",
+    "missing_intents",
     "needs_reasoning",
     "notes_digest",
     "facts_by_endpoint",

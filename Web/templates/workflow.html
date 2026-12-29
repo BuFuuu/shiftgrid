@@ -105,7 +105,7 @@
             <span class="step-agent-corner">{{ done_tag(r.done_by) }}</span>
             {# Zone 1 — identity: title (links to the full check on the checklist page) #}
             <div class="step-zone step-zone-identity">
-              <a class="step-title checklist-check-title-link" href="{{ url_for('web.checklist') }}#check-{{ item.id }}" title="Open this check on the checklist page">{{ item.title }}</a>
+              <a class="step-title checklist-check-title-link" href="{{ url_for('web.checklist') }}#check-{{ item.id }}" title="Open this check on the checklist page">{{ check_title(item) }}</a>
             </div>
             {# Zone 2 — tools: raw capture, evidence #}
             <div class="step-zone step-zone-tools">

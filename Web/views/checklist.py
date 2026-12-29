@@ -51,12 +51,15 @@ def update_check(check_id):
         project.update_check(check_id, status=status, observations=observations, endpoint_id=endpoint_id, agent=OPERATOR_AGENT)
     except RunAgainError as e:
         # A multi-run global check reset for another run instead of settling.
+        s.sync_lead(project, check_id, endpoint_id, status)
         s.save(project)
         flash(str(e))
         return redirect(url_for(f"web.{return_to}"))
     except (ValueError, FocusRequiredError, ObservationsTooLongError) as e:
         flash(str(e))
         return redirect(url_for(f"web.{return_to}"))
+    # Editing only the observations updates a suggestion, but adds none.
+    s.sync_lead(project, check_id, endpoint_id, **({} if status else {"create": ()}))
     s.save(project)
     return redirect(url_for(f"web.{return_to}"))
 

@@ -11,7 +11,7 @@ from .._common import next_step_to_action
 
 router = APIRouter()
 
-_KINDS = ("step", "global_check", "endpoint", "deepdive_reason", "intent")
+_KINDS = ("step", "global_check", "endpoint", "deepdive_reason", "intent", "suggestions")
 
 
 def _work_response(service: ProjectService, agent: Agent, all_phases: bool) -> WorkResponse:
@@ -43,7 +43,8 @@ def get_work(
     checks while the current phase is the checklist phase, and the open
     endpoints while it is the endpoint phase. To take an item, make its `focus`
     call — there is no claim call. Items someone else already focused are still
-    listed with `focused_by`; prefer ones nobody holds. Ready work comes first.
+    listed with `focused_by`; prefer ones nobody holds. Suggested deepdives and
+    consultations are one item, `suggestions`: read them, then accept or dismiss each. Ready work comes first.
     When nothing is left to take, follow `next` (advance, or wait for the
     operator). With X-Agent-Role the list fits your role: workers see worker
     items and steps; planners see their own items and steps first, then

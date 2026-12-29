@@ -366,6 +366,14 @@ def _settings_section(state) -> str:
         f"Deepdives are kept short: at most {QUICK_MAX_INTENTS} intents each. Start one only for a strong lead and "
         "take the most direct way.",
     ]
+    lines.append({
+        "off": "shiftGRID does not suggest deepdives or oracles after a result; reach for them yourself.",
+        "warnings": "After a warning or failed result on a check that is not low-priority, shiftGRID adds a suggested "
+                    "deepdive and, if an oracle is registered, a drafted consultation. Accept or dismiss them.",
+        "all": "After every warning, failed or vulnerable result, low-priority included, shiftGRID adds a suggested "
+               "deepdive (for a weakness, your own deepdive decision replaces it) and, if an oracle is registered, "
+               "a drafted consultation. Accept or dismiss them.",
+    }[p.auto_leads])
     if not p.agent_mode_set:
         lines.append(
             "One general agent, or a planner with workers: both are allowed. A planner starts one worker per item. "
@@ -384,10 +392,10 @@ def _settings_section(state) -> str:
             "Planners and workers are refused."
         )
     if p.full_coverage:
-        lines.append("All checks are tested, including low-risk ones.")
+        lines.append("All checks are tested, including low-priority ones.")
     elif checks["skipped"]:
         lines.append(
-            f"Low-risk checks are skipped ({checks['skipped']} of {checks['total']}): spend no time on minor hardening "
+            f"Low-priority checks are skipped ({checks['skipped']} of {checks['total']}): spend no time on minor hardening "
             "topics. If the target clearly calls for a skipped check, `GET /api/v1/checklist/titles?left_out=true` "
             "lists them, and focusing a global one brings it back. Do that rarely."
         )

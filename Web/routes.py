@@ -188,6 +188,7 @@ def _common_ctx():
         "project": project,
         "project_folder": s._display_path(project.folder),
         "workflow": wf,
+        "low_risk_checks": s.low_risk_checks(project),
         "endpoint_testing_status": project.endpoint_testing_ready(),
         "focused_endpoints_workflow": project.focused_endpoints_workflow(),
         "workflow_finished": project.resolve_next_step(wf).kind == "done",

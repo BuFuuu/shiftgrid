@@ -3,7 +3,7 @@ and the facts that concern each endpoint. Pure functions over the stored
 deepdives (see graph.py for their shape)."""
 from __future__ import annotations
 
-from .graph import live_intents, needs_reasoning
+from .graph import live_intents, missing_intents, needs_reasoning
 
 DIGEST_MAX_DEEPDIVES = 10
 DIGEST_FACTS_PER_DEEPDIVE = 3
@@ -24,11 +24,15 @@ def notes_digest(deepdives: list[dict]) -> str:
     latest facts and state of the active ones; the outcome of finished ones.
     Generated on every read, never stored, so nobody can edit or overwrite it.
     Empty when there is nothing to report."""
+    # What shiftGRID suggested by itself is only counted: after many warnings it
+    # would push out what the finished deepdives proved.
+    waiting = sum(1 for d in deepdives if d.get("status") == "suggested" and d.get("lead"))
     shown = sorted(
-        (d for d in deepdives if d.get("status") in _DIGEST_ORDER),
+        (d for d in deepdives if d.get("status") in _DIGEST_ORDER
+         and not (d["status"] == "suggested" and d.get("lead"))),
         key=lambda d: (_DIGEST_ORDER[d["status"]], -int(d.get("closed_at") or d.get("created_at") or 0)),
     )
-    if not shown:
+    if not shown and not waiting:
         return ""
     lines = ["Deepdives (kept by shiftGRID, read-only; full graph: GET /api/v1/deepdive/{id})"]
     for dd in shown[:DIGEST_MAX_DEEPDIVES]:
@@ -45,7 +49,7 @@ def notes_digest(deepdives: list[dict]) -> str:
             n_open = len(live_intents(dd))
             state = [f"{n_open} open intent{'' if n_open == 1 else 's'}"]
             if needs_reasoning(dd):
-                state.append("needs reasoning")
+                state.append("needs its first intents" if missing_intents(dd) else "needs reasoning")
             lines.append("  state: " + ", ".join(state))
         elif status == "suggested":
             lines.append(f"{head} waiting for the planner or operator: {_short(dd.get('why'), _FACT_CHARS)}")
@@ -56,6 +60,9 @@ def notes_digest(deepdives: list[dict]) -> str:
             lines.append(f"{head} dead end: {_short(dd.get('outcome'), _PLAN_CHARS)}")
     if len(shown) > DIGEST_MAX_DEEPDIVES:
         lines.append(f"- … {len(shown) - DIGEST_MAX_DEEPDIVES} more: GET /api/v1/deepdives")
+    if waiting:
+        lines.append(f"- {waiting} suggested by shiftGRID after a check, waiting to be accepted or dismissed: "
+                     "GET /api/v1/deepdives?status=suggested")
     return "\n".join(lines)
 
 

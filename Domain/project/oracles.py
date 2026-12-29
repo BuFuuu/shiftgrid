@@ -17,7 +17,7 @@ ORACLE_TOKEN_SPEEDS = ("slow", "medium", "fast")
 # How strongly an oracle guards cyber-security-sensitive questions. 'none' is an
 # open oracle that rejects little; 'high' refuses most sensitive questions.
 ORACLE_SAFEGUARD_LEVELS = ("none", "low", "moderate", "high")
-CONSULTATION_STATUSES = ("pending", "answered", "rejected")
+CONSULTATION_STATUSES = ("suggested", "pending", "answered", "rejected", "dismissed")
 
 TITLE_MIN_WORDS = 3
 TITLE_MAX_WORDS = 10
@@ -127,6 +127,15 @@ class OraclesMixin:
     def remove_oracle(self, oracle_id: str) -> bool:
         before = len(self.oracles)
         self.data["oracles"] = [o for o in self.oracles if o["id"] != oracle_id]
+        # Drafts without a question go to another oracle, or away with the last one.
+        drafts = [c for c in self.oracle_consultations(oracle_id) if c["status"] == "suggested" and not c["prompt"]]
+        if self.oracles:
+            o = self.oracles[0]
+            for c in drafts:
+                c.update(oracle_id=o["id"], oracle_nickname=o["nickname"], oracle_model=o["model"])
+        else:
+            gone = {c["id"] for c in drafts}
+            self.data["consultations"] = [c for c in self.consultations if c["id"] not in gone]
         return len(self.oracles) < before
 
     # ---- consultations ----
@@ -135,6 +144,119 @@ class OraclesMixin:
         before = len(self.consultations)
         self.data["consultations"] = [c for c in self.consultations if c["id"] != consultation_id]
         return len(self.consultations) < before
+
+    def suggest_consultation(
+        self, oracle_id: str, prompt: str, prompt_title: str, why: str,
+        *, asked_by: dict | None = None, draft_id: str | None = None,
+    ) -> dict:
+        """A worker proposes asking an oracle; the planner accepts (sends it) or
+        dismisses it. Mirrors a suggested deepdive. The question must be neutral
+        and technical -- the oracle knows nothing of the test. `draft_id` writes
+        the question into a draft of shiftGRID's instead of adding another one."""
+        oracle = self.get_oracle(oracle_id)
+        if oracle is None:
+            raise ValueError(f"unknown oracle {oracle_id}")
+        prompt = (prompt or "").strip()
+        if not prompt:
+            raise ValueError("a prompt (the question to ask) is required")
+        why = (why or "").strip()
+        if not why:
+            raise ValueError("a reason (why this is worth asking an oracle) is required")
+        _validate_title(prompt_title, "prompt_title")
+        draft = None
+        if draft_id:
+            draft = self.get_consultation(draft_id)
+            if draft is None:
+                raise ValueError(f"unknown consultation {draft_id}")
+            if draft["status"] != "suggested" or draft["prompt"]:
+                raise ValueError(f"consultation {draft_id} is no draft waiting for its question")
+        consultation = self._suggested_consultation(oracle, prompt, prompt_title.strip(), why, asked_by)
+        if draft is not None:
+            draft.update(consultation, id=draft["id"])
+            return draft
+        self.consultations.append(consultation)
+        return consultation
+
+    def draft_consultation(self, topic: str, why: str, *, asked_by: dict | None = None) -> dict:
+        """A suggested consultation without its question (leads.py). Whoever sends
+        it writes the question and its title; until then `topic` is shown."""
+        c = self._suggested_consultation(self.oracles[0], "", topic, why, asked_by)
+        self.consultations.append(c)
+        return c
+
+    @staticmethod
+    def _suggested_consultation(oracle: dict, prompt: str, prompt_title: str, why: str, asked_by: dict | None) -> dict:
+        return {
+            "id": uuid.uuid4().hex[:8],
+            "oracle_id": oracle["id"],
+            "oracle_nickname": oracle["nickname"],
+            "oracle_model": oracle["model"],
+            "prompt": prompt,
+            "prompt_title": prompt_title,
+            "why": why,
+            "status": "suggested",
+            "answer": None,
+            "answer_title": None,
+            "answer_summary": None,
+            "reject_reason": None,
+            "asked_by": asked_by or {},
+            "answered_by": {},
+            "answered_model": None,
+            "asked_at": _now(),
+            "answered_at": None,
+        }
+
+    def accept_consultation(self, consultation_id: str, *, oracle_id: str | None = None, prompt: str | None = None,
+                            prompt_title: str | None = None, asked_by: dict | None = None) -> dict:
+        """Send a suggested consultation to the oracle (planner): it becomes
+        pending. Pass oracle_id to retarget it to a different oracle. A draft of
+        shiftGRID's needs its question here: prompt and prompt_title. An agent
+        always sends them (the API requires it), rephrased without assumptions;
+        the operator may send a suggested question as it is. A replaced question
+        stays in `suggested_as`, for the operator only."""
+        c = self.get_consultation(consultation_id)
+        if c is None:
+            raise ValueError(f"unknown consultation {consultation_id}")
+        if c["status"] != "suggested":
+            raise ValueError(f"consultation {consultation_id} is {c['status']}; only a suggested one can be accepted")
+        prompt, prompt_title = (prompt or "").strip(), (prompt_title or "").strip()
+        if not c["prompt"] and not prompt:
+            raise ValueError("this suggestion has no question yet: send it with `prompt` and `prompt_title`")
+        if prompt or prompt_title:
+            _validate_title(prompt_title, "prompt_title")
+        oracle = self.get_oracle(oracle_id or c["oracle_id"])
+        if oracle is None:
+            raise ValueError(
+                f"unknown oracle {oracle_id}" if oracle_id else
+                f"oracle {c['oracle_id']} is no longer registered; pass oracle_id to send this to another")
+        # Everything checked: apply.
+        if not c["prompt"] and asked_by:
+            c["asked_by"] = asked_by
+        if c["prompt"] and prompt and prompt != c["prompt"]:
+            c["suggested_as"] = {"prompt_title": c["prompt_title"], "prompt": c["prompt"]}
+        if prompt:
+            c["prompt"] = prompt
+        if prompt_title:
+            c["prompt_title"] = prompt_title
+        c["oracle_id"], c["oracle_nickname"], c["oracle_model"] = oracle["id"], oracle["nickname"], oracle["model"]
+        c["status"] = "pending"
+        c["asked_at"] = _now()
+        return c
+
+    def dismiss_consultation(self, consultation_id: str, reason: str) -> dict:
+        """Decline a suggested consultation (planner), with a reason."""
+        c = self.get_consultation(consultation_id)
+        if c is None:
+            raise ValueError(f"unknown consultation {consultation_id}")
+        if c["status"] != "suggested":
+            raise ValueError(f"consultation {consultation_id} is {c['status']}; only a suggested one can be dismissed")
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("a reason is required to dismiss a suggestion")
+        c["status"] = "dismissed"
+        c["reject_reason"] = reason
+        c["answered_at"] = _now()
+        return c
 
     def consult_oracle(
         self,

@@ -288,7 +288,7 @@ def agent_logs():
     if part and request.args.get("v") == version:
         return "", 204
     agent = request.args.get("agent") or None
-    show = request.args.get("show") if request.args.get("show") in SHOW else "actions"
+    show = request.args.get("show") if request.args.get("show") in SHOW else "all"
     limit = max(PAGE, min(request.args.get("limit", PAGE, type=int), 20_000))
 
     items = _Items(project, s.workflow_for(project))

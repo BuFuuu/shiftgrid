@@ -314,7 +314,7 @@ class ProjectInfoResponse(BaseModel):
     observations_required: bool = False
     full_deepdives: bool = Field(True, description="False: at most 5 intents per deepdive.")
     multi_agent: bool = Field(True, description="True: planners and workers only. False: one general agent only.")
-    full_coverage: bool = Field(True, description="False: fast checklist and workflow, without low-risk and informational checks.")
+    full_coverage: bool = Field(True, description="False: fast checklist and workflow, without low-priority and informational checks.")
 
 
 class WorkflowStateResponse(BaseModel):
@@ -438,7 +438,7 @@ class WorkItem(BaseModel):
     there is no separate claim. Focus is advisory, so items another agent holds
     are still listed, with `focused_by`."""
 
-    kind: Literal["step", "global_check", "endpoint", "deepdive_reason", "intent"]
+    kind: Literal["step", "global_check", "endpoint", "deepdive_reason", "intent", "suggestions"]
     id: str = Field(description="Step id, check id, endpoint id, deepdive id (reason) or intent id.")
     deepdive_id: str | None = Field(None, description="For deepdive_reason and intent items: the deepdive.")
     title: str

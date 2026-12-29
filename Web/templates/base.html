@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block full_title %}{% block title %}Home{% endblock %} - shiftGRID{% endblock %}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-ot.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='agent-logs-1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='leads-2') }}">
   <script>
     (function () {
       const stored = localStorage.getItem('pg-theme');
@@ -20,7 +20,7 @@
       } catch (e) {}
     })();
   </script>
-  <script src="{{ url_for('static', filename='live.js', v='agent-logs-1') }}" defer></script>
+  <script src="{{ url_for('static', filename='live.js', v='leads-1') }}" defer></script>
   <script src="{{ url_for('static', filename='list-search.js', v='list-search-1') }}" defer></script>
 </head>
 {# data-keep: nothing on these pages is project data that live.js must reload for (Agent logs refreshes itself). #}

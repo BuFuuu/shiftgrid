@@ -35,6 +35,10 @@ ATTACK_CHAIN_FINAL_STEPS = ("test_attack_chains", "test_api_attack_chains")
 
 BOOTSTRAP_TITLE = "Try to reach the goal directly"
 
+# Intents a new deepdive needs beside the bootstrap one before any is explored.
+# Without this, agents took the direct attempt, wrote one fact and closed it.
+FIRST_INTENTS = 2
+
 # From this many nodes on, the graph is drawn compact (smaller nodes, shorter text).
 DENSE_GRAPH_NODES = 24
 
@@ -49,9 +53,21 @@ def next_node_id(nodes: list[dict], prefix: str) -> str:
     return f"{prefix}{highest + 1}"
 
 
+def missing_intents(dd: dict) -> int:
+    """How many intents an active deepdive still needs before exploring starts.
+    0 once a fact exists, and for deepdives from before this rule."""
+    if dd.get("status") != "active" or not dd.get("plan_first") or dd.get("facts"):
+        return 0
+    wanted = min(FIRST_INTENTS, int(dd.get("max_intents", DEFAULT_MAX_INTENTS)) - 1)
+    planned = sum(1 for i in counted_intents(dd) if i.get("kind") != "bootstrap")
+    return max(0, wanted - planned)
+
+
 def needs_reasoning(dd: dict) -> bool:
-    """An active deepdive needs reasoning once exploring changed it since the
-    last Reason (a new fact arrived)."""
+    """An active deepdive needs reasoning while its first intents are missing, and
+    once exploring changed it since the last Reason (a new fact arrived)."""
+    if missing_intents(dd):
+        return True
     return dd.get("status") == "active" and int(dd.get("revision", 0)) > int(dd.get("reasoned_revision", 0))
 
 
@@ -77,6 +93,7 @@ def deepdive_summary(dd: dict) -> dict:
         "fact_count": len(facts),
         "current_fact_count": sum(1 for f in facts if not f.get("replaced_by")),
         "needs_reasoning": needs_reasoning(dd),
+        "missing_intents": missing_intents(dd),
         "reason_focused_by": dd.get("reason_focused_by"),
     }
 

@@ -14,6 +14,11 @@
 {% if done_by %}<span class="agent-tag agent-tag--done" data-tooltip="Done by {{ done_by.alias }} ({% if done_by.role %}{{ done_by.role }}, {% endif %}id {{ done_by.id }})"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>{{ done_by.alias }}{% if done_by.role %}<span class="agent-tag-role">{{ done_by.role[0] | upper }}</span>{% endif %}</span>{% endif %}
 {%- endmacro %}
 
+{# A check's title, with a tiny mark at its top right when the check is low priority. #}
+{% macro check_title(item, extra='') -%}
+<span class="check-title-text">{{ item.title }}</span>{% if item.id in low_risk_checks %}<sup class="low-prio-tag" data-tooltip="Low priority, not harmless: the fast checklist skips it, and shiftGRID suggests leads for it only when Leads is set to every result.">low prio</sup>{% endif %}{% if extra %}<span class="muted small check-title-extra">{{ extra }}</span>{% endif %}
+{%- endmacro %}
+
 {# Bottom-right "Try harder" pill toggle, scoped to one page's items. `scope` is
    'checks' (checklist page) or 'endpoints' (endpoints page): turning it on adds
    one run to every item of that kind (off removes one, floored at 1). `on` is the

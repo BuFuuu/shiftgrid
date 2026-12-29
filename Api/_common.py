@@ -409,6 +409,17 @@ def api_resource_map() -> dict[str, Any]:
     return RESOURCES
 
 
+# Said whenever an agent takes a check or an endpoint. Agents tend to record a
+# half-tested check as 'passed', and then nothing points them back to it: the
+# deepdive and oracle suggestions come with a 'warning' (Api/hints.py).
+_WARNING_RULE = (
+    "Be generous with 'warning': if anything is even a bit off, unexplained or left untested, set 'warning' "
+    "instead of 'passed'. It needs no confirmed weakness; it marks where to look closer."
+)
+# All results, not one of them: an example that says 'passed' gets copied.
+_RESULT_CHOICES = "passed | warning | vulnerable | failed | not applicable"
+
+
 def _step_id(step: dict) -> str | None:
     return step.get("id") or step.get("check")
 
@@ -504,10 +515,10 @@ def _held_check_next(project, agent) -> NextAction | None:
             why=(
                 f"you hold check '{item.get('title', item['id'])}': test it, then record its result here "
                 "('pending' releases it). Send `command_log`: every command you ran against the target for it, "
-                "with the UTC time you ran it."
+                f"with the UTC time you ran it. {_WARNING_RULE}"
             ),
             example_body={
-                "status": "passed",
+                "status": _RESULT_CHOICES,
                 "observations": "what you tested and what you saw",
                 "command_log": [dict(_COMMAND_LOG_EXAMPLE)],
                 **(_inline_notes_example(project) if project.notes_required else {}),
@@ -632,7 +643,8 @@ def _endpoint_loop_next(project, workflow, endpoint_id: str | None = None) -> Ne
             why=(
                 f"think through EVERY check assigned to endpoint {step['endpoint_name']} "
                 "(GET /api/v1/endpoint/{endpoint_id} lists them in checklist_links) and send one "
-                "decision per check: run=true, or run=false with the reason it does not apply here"
+                "decision per check: run=true, or run=false with the reason it does not apply here. "
+                f"When you test them: {_WARNING_RULE}"
             ),
             example_body={"decisions": [
                 {"check_id": "<check_id>", "run": True},
@@ -645,10 +657,10 @@ def _endpoint_loop_next(project, workflow, endpoint_id: str | None = None) -> Ne
             why=(
                 f"run check '{step['check_title']}' against endpoint {step['endpoint_name']} now, "
                 "then record status + observations + command_log (every command you ran against the target for "
-                "THIS check, with the UTC time you ran it) in this one call"
+                f"THIS check, with the UTC time you ran it) in this one call. {_WARNING_RULE}"
             ),
             example_body={
-                "status": "passed", "endpoint_id": eid,
+                "status": _RESULT_CHOICES, "endpoint_id": eid,
                 "observations": "what you tested and what you saw",
                 "command_log": [{"ts": "2026-11-11T14:03:22.481Z", "title": "why you ran it",
                                  "command": "the exact command line"}],

@@ -81,15 +81,49 @@ They have their own phase but can be worked any time.
 2. `PUT /check/{check_id}/status` with `{"status": "focused"}`.
 3. Test it, attach raw captures.
 4. Same `PUT` with the result, `observations` and `command_log`:
-   - **passed**: tested, target is fine
+   - **passed**: tested well, all as it should be, no question left
    - **vulnerable**: confirmed weakness. Needs a `deepdive_decision`, see Deepdives
-   - **warning**: suspicious, unconfirmed
+   - **warning**: something is a bit off or still open. Use it often, see below
    - **failed**: could not run
    - **not applicable**: doesn't apply (say why)
 
    `passed`, `warning` and `vulnerable` need the commands. If one scan or recon
    command answers several checks, log it on each with the time it really ran.
    Another run of the check needs new commands.
+
+## Use `warning` generously
+
+`warning` means "look closer here", not "I found something". Set it as soon as anything
+is a bit off, on a global check or on an endpoint, even if you can't explain it yet.
+
+When in doubt between `passed` and `warning`, take `warning`. A needless one costs a second
+look; a wrong `passed` hides a weakness for the rest of the test.
+
+After a `warning` or `failed` result shiftGRID may suggest a deepdive and, if an oracle is
+registered, a consultation (see the settings). Don't create a second one. Accept it
+while something is unexplained or an idea is untested. "I found no way" is no reason to
+dismiss: that is when a deepdive helps. Dismiss it (`POST /deepdive/{deepdive_id}/dismiss`)
+if you can explain what was off, or another one covers it. With roles, the planner decides.
+
+**Accepting means rephrasing.** A guess in a suggestion turns into a premise: every intent
+builds on it and none tests it. So send your own wording, for a deepdive
+(`POST /deepdive/{deepdive_id}/accept` with `title`, `goal`, `origin`) as well as for an oracle
+(`POST /consultation/{consultation_id}/accept` with `prompt`, `prompt_title`):
+
+- Keep the observations: what was sent, what came back.
+- Strip every assumption about the cause or how something is built, also one stated as fact.
+- Ask the goal or question openly, so that any answer is possible.
+- A guess worth checking becomes an intent that tests it.
+
+```
+suggested: The sort parameter goes into the SQL query unescaped. Find the working payload.
+accepted:  origin: sort=name answers 200, sort=name' answers 500 with an empty body.
+           goal: Why does the quote change the answer, and is it a weakness?
+```
+
+Once you know more, set the check again (focus a global one first) to `vulnerable` or
+`passed`; that also removes its open suggestion. If it stays unclear, `warning` is an
+honest result.
 
 ## Endpoints
 
@@ -112,8 +146,8 @@ bare URL or host without spaces; the HTTP method goes into the observations.
 
 ## Picking work from a list
 
-`GET /work` lists what is open now, best first: steps, global checks, endpoints and
-deepdive work. `GET /work/all` adds the other phases. Take an item with its `focus`
+`GET /work` lists what is open now, best first: steps, global checks, endpoints,
+deepdive work and suggestions to decide on. `GET /work/all` adds the other phases. Take an item with its `focus`
 call if `can_focus` is true and nobody holds it (`focused_by`); `note` says why not.
 `for_role` says who does it.
 
@@ -134,24 +168,31 @@ one, and attach evidence. Don't wait for the end of a phase.
 
 ## When you are stuck
 
-Test on your own first; most leads need nothing else. You are stuck when three
+Something that looks off is a `warning` and worth a closer look right away; you don't
+have to be stuck for that. You are stuck when three
 different approaches failed, or when results contradict each other and you can't say
-why. Then, in this order:
+why. Then, try these:
 
-1. **Check your own test.** Repeat one case that must work and one that must not. Your
+- **Check your own test.** Repeat one case that must work and one that must not. Your
    earlier requests may have changed the target.
-2. **Start a deepdive** when several directions are open: what you know is the origin,
+- **Start a deepdive** when several directions are open: what you know is the origin,
    each direction an intent. Nothing gets lost or tried twice.
-3. **Ask an oracle** the one question your tests can't answer. Say what you tried and
+- **Ask an oracle** the one question your tests can't answer. Say what you tried and
    what came back.
 
 ## Deepdives
 
 A deepdive follows one lead in depth, such as an attack chain, from an **origin**
-(what is known) to a **goal** (what to prove). Start it while the goal is still open;
+(the feature and what has been observed) to a **goal** (the open question to settle). Start it while the goal is still open;
 a lead you have already proven needs none. Two halves take turns. If you are the only
 agent, do both yourself, without `X-Agent-Role`:
 
+- **Plan first.** A new deepdive has one intent, the direct attempt. Add at least 2 more
+  with `POST .../reason`, each a really different way, before any can be explored.
+- **Think outside the box for some intents.** If all of them follow from the same idea, they
+  fail together. It might make sense to let one or two try something else: an unusual input,
+  another part of the feature, the opposite of what seems obvious. What nobody has proven
+  is something to test, not to build on.
 - **Explore** (worker): focus an **intent**, a direction to try, then
   `POST .../intent/{intent_id}/fact` with `text` and `command_log`. One intent gives
   exactly one **fact**. Facts are never edited; a new one `replaces` a wrong one.
@@ -160,11 +201,12 @@ agent, do both yourself, without `X-Agent-Role`:
 
 ```
 origin: SQLi in /login, goal: log in as admin
-i1 try the goal directly                -> f1 MySQL; users(email, pw_hash, role)
-reason: i2 dump admin hash, i3 abuse password reset (both from f1)
-i2 -> f2 bcrypt, not crackable          i3 -> f3 reset tokens are time-based
+i1 try the goal directly
+plan: i2 dump admin hash, i3 abuse password reset
+i1 -> f1 MySQL; users(email, pw_hash, role)   i2 -> f2 bcrypt, not crackable
+i3 -> f3 reset tokens are time-based
 reason: i4 reset admin with a predicted token (from f3)
-i4 -> f4 logged in as admin             reason: complete, proof_fact_ids [f4]
+i4 -> f4 logged in as admin                   reason: complete, proof_fact_ids [f4]
 ```
 
 **Every weakness gets a decision.** A check becomes `vulnerable` only together with
@@ -186,12 +228,23 @@ Only ask it very technical questions that are about one single thing you try to 
 Do not give much details and context. The oracles can only handle very neutral/technical questions.
 
 Oracles are not testers, so do not talk with them about any testing activites. Just state your technical question.
+Also do not use any pentesting languages/words/terms because the Oracle will not understand this.
 
 `GET /oracles` lists them with strengths, speed, safeguards and cost; an empty list is
 fine. `POST /oracle/{oracle_id}/consult` with a `prompt` and a 3-10 word
 `prompt_title`.  Poll
 `GET /consultation/{consultation_id}` until it is `answered` or `rejected`. That takes
 a minute or two: go on testing and look again now and then, instead of one long sleep.
+
+Only neutral, technical questions are allowed. No pentest terms, no target details and
+no testing context -- state the one technical thing you need, nothing else.
+
+In a planner/worker split a worker doesn't consult directly: it suggests one with
+`POST /oracle/{oracle_id}/consult/suggest` (`prompt`, `prompt_title`, `why`), and the
+planner sends it (`POST /consultation/{consultation_id}/accept`) or dismisses it
+(`.../dismiss` with a reason). For a consultation shiftGRID drafted, a worker adds its
+`consultation_id`; whoever accepts one sends `prompt` and `prompt_title` along,
+rephrased without assumptions. A single general agent consults directly.
 
 # Roles
 

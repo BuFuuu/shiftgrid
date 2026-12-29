@@ -62,6 +62,16 @@ or findings.
 7. `POST /api/v1/workflow/advance` only when the phase is complete (some phases
    are the operator's to advance; the guide says which).
 
+## Something looks a bit off
+
+Set the check to `warning`, and do so generously: an answer you can't explain, a
+protection you only tried the simple way, an idea you did not test. `passed` is only
+for a check with no question left. Then look closer right away: shiftGRID adds
+a suggested deepdive and, if an oracle is registered, a drafted consultation, and the
+response names them. Accept or dismiss each instead of creating your own. When you
+accept one, rephrase it: keep the observations, strip every assumption, and make a guess worth
+checking an intent. For some intents it might make sense to think a bit outside the box. Set the result again once you know more.
+
 ## A confirmed weakness
 
 Recording a check as `vulnerable` needs your `deepdive_decision`: is it still open how
@@ -71,7 +81,7 @@ to be done sooner.
 
 ## When you are stuck
 
-Test on your own first. When three different approaches failed, or results contradict
+When three different approaches failed, or results contradict
 each other: check your own test, then start a deepdive (`POST /api/v1/deepdives`) if
 several directions are open, and ask an oracle the one question that is left. In this
 mode you explore and reason in a deepdive yourself. The guide has the details.
@@ -85,7 +95,7 @@ window, token speed, cyber-safeguard level and cost). Consult one with
 3-10 word title. **No context is carried over** — the oracle sees only that prompt,
 so put everything it needs into it. It may answer or reject. Poll
 `GET /api/v1/consultation/{id}` for the answer. Use it for a second opinion or
-knowledge you lack, once your own tests stall. Send `X-Agent-Model` so the request is attributed.
+knowledge you lack, after a `warning` or when your own tests stall. Send `X-Agent-Model` so the request is attributed.
 If no oracle is registered, that is fine — carry on without one.
 
 ## Ground rules

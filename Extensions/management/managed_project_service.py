@@ -54,8 +54,12 @@ def _validate_definition(workflow_def: dict, checklist_def: dict) -> tuple[dict,
         if not isinstance(ph, dict):
             raise ValueError(f"workflow phase #{i + 1} must be a JSON object")
         _nonempty_str(ph, "id", f"workflow phase #{i + 1}")
-        # Inner SVG markup for a 24x24 viewBox. Only checked at creation, so
-        # projects made before icons were required still open.
+        # MANDATORY: every phase must carry an `icon` (inner SVG markup for a
+        # 24x24 viewBox) that the UI/dashboard renders per phase. A custom
+        # workflow_def pasted without one is rejected right here — the operator
+        # sees the message as a flash, the API returns it as the 400 detail.
+        # Enforced only at creation, so projects made before icons were
+        # required still open.
         _nonempty_str(ph, "icon", f"workflow phase #{i + 1} ({ph['id']})")
 
     _nonempty_str(checklist_def, "id", "checklist definition")

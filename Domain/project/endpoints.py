@@ -433,6 +433,7 @@ class EndpointsMixin:
             results = item.get("results")
             if results and endpoint_id in results:
                 results[endpoint_id] = self._empty_result()
+        self.forget_leads(endpoint_id=endpoint_id)
         endpoint["observations"] = ""
         endpoint["checks_adjusted"] = False
         endpoint["runs_completed"] = 0
@@ -483,6 +484,8 @@ class EndpointsMixin:
             if cid in valid and cid not in seen:
                 kept.append(cid)
                 seen.add(cid)
+        for cid in set(endpoint["checks"]) - seen:
+            self.forget_leads(check_id=cid, endpoint_id=endpoint_id)
         endpoint["checks"] = kept
         endpoint["checks_adjusted"] = False
         return endpoint
@@ -503,6 +506,7 @@ class EndpointsMixin:
 
     def remove_endpoint(self, endpoint_id: str) -> bool:
         before = len(self.endpoints)
+        self.forget_leads(endpoint_id=endpoint_id)
         self.data["endpoints"] = [a for a in self.endpoints if a["id"] != endpoint_id]
         for item in self.checklist:
             if item["scope"] == "per_endpoint":

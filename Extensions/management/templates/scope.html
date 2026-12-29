@@ -64,9 +64,11 @@
   .eo-notes     { --opt: var(--ic-notes); }
   .eo-deepdives { --opt: var(--ic-deepdives); }
   .eo-agents    { --opt: var(--ic-projects); }
+  .eo-leads     { --opt: var(--ic-oracles); }
   .eo-coverage  { --opt: var(--ic-checklist); }
-  .effort-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  @media (max-width: 1200px) { .effort-options { grid-template-columns: 1fr 1fr; } }
+  .effort-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1400px) { .effort-options { grid-template-columns: repeat(6, minmax(0, 1fr)); } .effort-option { grid-column: span 2; } .effort-option:nth-child(n+4) { grid-column: span 3; } }
+  @media (max-width: 760px) { .effort-options { grid-template-columns: minmax(0, 1fr); } .effort-options .effort-option { grid-column: auto; } }
   .effort-option {
     display: flex; align-items: center; gap: 12px;
     padding: 11px 14px;
@@ -82,7 +84,7 @@
   .effort-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .effort-option[aria-disabled="true"] { cursor: default; opacity: 0.6; }
   .effort-icon { display: inline-flex; color: var(--muted); transition: color 0.2s; }
-  .effort-option[aria-checked="true"] .effort-icon { color: var(--opt); }
+  .effort-option:not([aria-checked="false"]) .effort-icon { color: var(--opt); }
   .effort-option[aria-checked="false"] .effort-crew { display: none; }
   .effort-label { flex: 1 1 auto; min-width: 0; display: grid; line-height: 1.3; }
   .effort-label b { font-size: 13.5px; font-weight: 500; }
@@ -101,8 +103,10 @@
     background: var(--muted);
     transition: transform 0.2s ease, background 0.2s;
   }
-  .effort-option[aria-checked="true"] .effort-switch { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
-  .effort-option[aria-checked="true"] .effort-switch::after { transform: translateX(16px); background: var(--accent); }
+  .effort-option:not([aria-checked="false"]) .effort-switch { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+  .effort-option:not([aria-checked="false"]) .effort-switch::after { transform: translateX(16px); background: var(--accent); }
+  /* Leads has a stop between off and on. */
+  .effort-option[aria-checked="mixed"] .effort-switch::after { transform: translateX(8px); }
 
   /* The meter is a large version of the progress meter in the page headers:
      same slanted segments, same terminal font, same single page color. */
@@ -252,27 +256,29 @@
     </form>
   </section>
 
-  {# Effort: what this test may cost in tokens and time. Four options, and a
+  {# Effort: what this test may cost in tokens and time. Five options, and a
      meter that adds up their (never shown) points. Rendered by the script below
      from the server's numbers, so page load and click use the same code. #}
   {% set effort_text = {
     'notes': ('Notes', 'optional', 'mandatory', '# Note-taking\nOn: agents update the project notes with every step, global check and endpoint they finish, or say there is nothing new.\nOff: notes are optional. Saves a little time and tokens.'),
     'deepdives': ('Deepdives', 'short', 'long', '# Deepdives\nOn: a deepdive may follow up to 25 intents (or the budget you give it).\nOff: 5 at most, so agents only take the most direct way.'),
     'agents': ('Agents', 'only one', 'many allowed', '# Agents\nOn: a planner and its workers. Agents without a role are refused.\nOff: one general agent does everything. Planners and workers are refused. Much cheaper.'),
-    'coverage': ('Checklist', 'skip low risk', 'full', '# Checklist and workflow\nOn: every check and every step.\nOff: leaves out low-risk and info checks that rarely matter, and extra review steps.'),
+    'coverage': ('Checklist', 'skip low prio', 'full', '# Checklist and workflow\nOn: every check and every step.\nOff: leaves out low-priority and info checks that rarely matter, and extra review steps.'),
+    'leads': ('Leads', 'off', 'every result', '# Suggested leads\nWhat shiftGRID suggests by itself after a result: a deepdive and, if an oracle is registered, a consultation. An agent or you accept or dismiss them.\nOff: nothing.\nSkip low prio: after a warning or failed check, except low-priority ones.\nEvery result: low-priority checks and confirmed weaknesses too.'),
   } %}
   <section class="panel effort-panel" id="effort">
     <div class="panel-head"><h2>Effort</h2></div>
     <div class="effort-options">
       {% for o in effort.options %}
       {% set t = effort_text[o.key] %}
-      <button type="button" class="effort-option eo-{{ o.key }}" role="switch" aria-checked="{{ 'true' if o.on else 'false' }}" aria-label="{{ t[0] }}: {{ t[2] }}" data-option="{{ o.key }}"
-              data-off="{{ t[1] }}" data-on="{{ t[2] }}" {% if o.locked %}aria-disabled="true"{% endif %}
-              data-tooltip="{{ t[3] }}{% if o.locked %}{{ '\n' }}**Fixed here:** nothing in this project is low risk.{% endif %}{% if o.unset %}{{ '\n' }}**Not set yet:** this older project takes both until you flip the switch.{% endif %}">
+      <button type="button" class="effort-option eo-{{ o.key }}" role="{{ 'checkbox' if o.key == 'leads' else 'switch' }}" aria-checked="{{ 'true' if o.on else 'false' }}" aria-label="{{ t[0] }}: {{ t[2] }}" data-option="{{ o.key }}"
+              data-off="{{ t[1] }}" data-on="{{ t[2] }}"{% if o.key == 'leads' %} data-mixed="skip low prio"{% endif %} {% if o.locked %}aria-disabled="true"{% endif %}
+              data-tooltip="{{ t[3] }}{% if o.locked %}{{ '\n' }}**Fixed here:** nothing in this project is low priority.{% endif %}{% if o.unset %}{{ '\n' }}**Not set yet:** this older project takes both until you flip the switch.{% endif %}">
         <span class="effort-icon">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             {%- if o.key == 'notes' %}<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
             {%- elif o.key == 'deepdives' %}<circle cx="5.5" cy="5.5" r="2.5"/><path d="M12 9l3 3-3 3-3-3z"/><circle cx="18.5" cy="18.5" r="2.5"/><path d="M7.3 7.3l3.1 3.1M13.6 13.6l3.1 3.1"/>
+            {%- elif o.key == 'leads' %}<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>
             {%- elif o.key == 'agents' %}<circle cx="12" cy="8.5" r="3.2"/><path d="M6.5 19.5c0-3.3 2.3-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/><g class="effort-crew"><path d="M6.6 10.8a2.5 2.5 0 1 1 .6-4.6M17.4 10.8a2.5 2.5 0 1 0-.6-4.6M4.6 13.7c-1.9.7-3 2.3-3 4.5M19.4 13.7c1.9.7 3 2.3 3 4.5"/></g>
             {%- else %}<path d="M12 2.5l8 3v5.5c0 5-3.4 8.6-8 10.5-4.6-1.9-8-5.5-8-10.5V5.5l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>{% endif -%}
           </svg>
@@ -320,16 +326,19 @@
           var started = c.low_risk - c.skipped;
           if (coverage.getAttribute('aria-disabled') === 'true') return;
           coverage.setAttribute('data-tooltip', coverageTip + '\n**Skipped when off:** '
-            + (c.skipped ? c.skipped + ' of ' + c.total + ' checks, all low risk.' : 'no checks, only extra steps.')
-            + (started ? '\n**Kept:** ' + started + ' more low-risk ' + (started === 1 ? 'check, because it was' : 'checks, because they were') + ' already started.' : ''));
+            + (c.skipped ? c.skipped + ' of ' + c.total + ' checks, all low priority.' : 'no checks, only extra steps.')
+            + (started ? '\n**Kept:** ' + started + ' more low-priority ' + (started === 1 ? 'check, because it was' : 'checks, because they were') + ' already started.' : ''));
         }
 
         function draw(effort) {
           countChecks(effort.checks);
           effort.options.forEach(function (o) {
             var b = panel.querySelector('[data-option="' + o.key + '"]');
-            b.setAttribute('aria-checked', String(o.on));
-            b.querySelector('small').textContent = o.on ? b.dataset.on : b.dataset.off;
+            var state = o.key === 'leads' && effort.auto_leads === 'warnings' ? 'mixed' : String(o.on);
+            var text = { 'true': b.dataset.on, 'false': b.dataset.off, mixed: b.dataset.mixed }[state];
+            b.setAttribute('aria-checked', state);
+            b.setAttribute('aria-label', b.querySelector('b').textContent + ': ' + text);
+            b.querySelector('small').textContent = text;
           });
           bars.forEach(function (bar, i) { bar.className = i < effort.points ? 'on' : ''; });
 
@@ -355,8 +364,11 @@
         panel.addEventListener('click', function (e) {
           var b = e.target.closest('.effort-option');
           if (!b || b.getAttribute('aria-disabled') === 'true') return;
-          var on = b.getAttribute('aria-checked') !== 'true';
-          fetch({{ url_for('scope_bp.set_effort') | tojson }}, { method: 'POST', body: new URLSearchParams({ option: b.dataset.option, on: on ? '1' : '0' }) })
+          var state = b.getAttribute('aria-checked');
+          var next = b.dataset.option === 'leads'
+            ? { 'false': 'warnings', mixed: 'all', 'true': 'off' }[state]
+            : (state === 'true' ? '0' : '1');
+          fetch({{ url_for('scope_bp.set_effort') | tojson }}, { method: 'POST', body: new URLSearchParams({ option: b.dataset.option, on: next }) })
             .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
             .then(function (effort) { window.sgSeen && window.sgSeen(effort.updated_at); draw(effort); })
             .catch(function () { location.reload(); });  // show what the server has

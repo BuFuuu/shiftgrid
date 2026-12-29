@@ -126,7 +126,7 @@
               <span class="step-agent-corner">{{ done_tag(r.done_by) }}</span>
               {# Zone 1 — identity: title, description, examples, runs #}
               <div class="step-zone step-zone-identity">
-                <strong class="step-title" title="{{ item.title }}">{{ item.title }}</strong>
+                <strong class="step-title" title="{{ item.title }}">{{ check_title(item) }}</strong>
                 <span class="ctx-icons">
                   <button type="button" class="ctx-icon-svg check-row-ctx-toggle" aria-label="Description" data-tooltip="{{ desc or 'No description yet -- click to add' }}" data-empty="{{ 'true' if not desc else 'false' }}" data-target="check-context-{{ item.id }}">
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M16 4v3h3"/><path d="M8 11h8M8 15h8M8 19h5"/></svg>
@@ -273,7 +273,7 @@
           {% set ex = item.examples or '' %}
           <li id="check-{{ item.id }}" class="step-row check-row-li check-per-endpoint-row">
             <div class="step-row-main check-row-main">
-              <strong class="check-row-title">{{ item.title }}</strong>
+              <strong class="check-row-title">{{ check_title(item) }}</strong>
               <span class="ctx-icons">
                 <button type="button" class="ctx-icon-svg check-row-ctx-toggle" aria-label="Description" data-tooltip="{{ desc or 'No description yet -- click to add' }}" data-empty="{{ 'true' if not desc else 'false' }}" data-target="check-context-{{ item.id }}">
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M16 4v3h3"/><path d="M8 11h8M8 15h8M8 19h5"/></svg>

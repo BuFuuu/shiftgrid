@@ -390,6 +390,7 @@ class ChecksMixin:
             )
         results = item.setdefault("results", {})
         results["_global"] = self._empty_result()
+        self.forget_leads(check_id=check_id)
         return dict(results["_global"])
 
     def recently_worked_global_checks(self, limit: int = 3) -> list[dict]:
@@ -437,10 +438,12 @@ class ChecksMixin:
         self.data["try_harder_checks"] = enabled
 
     def set_deepdive_decision(self, check_id: str, endpoint_id: str | None, start: bool, reason: str,
-                              agent: dict | None = None) -> None:
-        """Keep, on a check's result, whether its weakness gets a deepdive, and why."""
+                              agent: dict | None = None, status: str | None = None) -> None:
+        """Keep, on a check's result, whether it gets a deepdive, and why. `status`
+        is the result it was made for."""
         r = self._get_or_init_result(self._get_check(check_id), endpoint_id)
-        r["deepdive_decision"] = {"start": start, "reason": reason.strip(), "by": (agent or {}).get("id")}
+        r["deepdive_decision"] = {"start": start, "reason": reason.strip(), "by": (agent or {}).get("id"),
+                                  "status": status or r.get("status")}
 
     def deepdive_decision(self, check_id: str, endpoint_id: str | None = None) -> dict | None:
         results = self._get_check(check_id).get("results") or {}

@@ -54,7 +54,9 @@ Never write it into notes, observations or findings.
    `any`), then worker items. Follow `next` when nothing is left
    (`advance_phase`, `start_worker`, or wait for the operator).
 3. **Deepdive reasoning** (yours): focus it, read `GET /api/v1/deepdive/{id}`,
-   then add intents, update the plan, drop dead ends, or complete it with proof.
+   then add intents (a new deepdive needs 2 different ones before workers can start),
+   update the plan, drop dead ends, or complete it with proof. For some intents it might
+   make sense to think a bit outside the box, so that they don't all rest on one idea.
 4. **Steps** are open to you and to workers. Decide per step:
    - **Do it yourself** when it needs no tools: planning from the notes and the
      workers' observations, organising (feature groups, runs), closing the check
@@ -70,8 +72,14 @@ Never write it into notes, observations or findings.
    deepdive): observations, status, facts. Raise or adjust findings, curate the
    notes, and decide what comes next.
 7. **Decide**:
-   - suggested deepdives (`GET /api/v1/deepdives`): accept or dismiss;
-   - leads worth following in depth: create a deepdive;
+   - suggested deepdives (`GET /api/v1/deepdives?status=suggested`), from workers or from
+     shiftGRID after a warning: accept what is unexplained or untested, dismiss what is
+     explained or covered. Accept with your own `title`, `goal` and `origin`: keep the
+     observations, strip every assumption, and make a guess worth checking an intent;
+   - suggested consultations (`GET /api/v1/consultations?status=suggested`): accept or
+     dismiss. Accept with your own `prompt` and `prompt_title`: the suggested question without
+     its assumptions, or your question if it is a draft without one;
+   - checks set to `warning` and other leads worth following in depth: create a deepdive;
    - an endpoint that deserves another pass: reopen it or raise its runs.
 8. `POST /api/v1/workflow/advance` when `next` says so (some phases are the
    operator's to advance).

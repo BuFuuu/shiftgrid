@@ -33,7 +33,8 @@ from .work import WorkMixin
 from .deepdive import DeepdivesMixin
 from .findings import FindingsMixin
 from .oracles import OraclesMixin
-from .effort import EffortMixin, EFFORT_LEVELS, EFFORT_MAX, EFFORT_POINTS, QUICK_MAX_INTENTS, effort_level
+from .effort import EffortMixin, EFFORT_LEVELS, EFFORT_MAX, EFFORT_POINTS, LEADS_POINTS, QUICK_MAX_INTENTS, effort_level
+from .leads import LEAD_KINDS, LeadsMixin
 
 
 class Project(
@@ -46,6 +47,7 @@ class Project(
     DeepdivesMixin,
     FindingsMixin,
     OraclesMixin,
+    LeadsMixin,
     EffortMixin,
     ProjectBase,
 ):

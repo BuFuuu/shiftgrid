@@ -172,7 +172,7 @@ def record_deepdive_fact(deepdive_id, intent_id):
     return _act(deepdive_id, lambda p: p.record_fact(
         deepdive_id, intent_id, request.form.get("text", ""), OPERATOR_AGENT,
         endpoint_ids=request.form.getlist("endpoint_ids"),
-        replaces=request.form.get("replaces") or None,
+        replaces=request.form.get("replaces") or None, operator=True,
     ))
 
 

@@ -19,6 +19,26 @@ from collections import OrderedDict
 from .catalog import MOMENTS
 from .schemas import NextAction
 
+# Whoever accepts a suggestion rephrases it. A guess that gets into the origin or
+# the goal is a premise from then on: every intent builds on it and none tests it.
+REPHRASE_DEEPDIVE = (
+    "Accepting means rephrasing: send title, goal and origin in your own words. Keep what was observed, strip every "
+    "assumption about the cause or how something is built, also one that is stated as fact. A guess worth checking "
+    "becomes an intent that tests it."
+)
+ACCEPT_DEEPDIVE_EXAMPLE = {
+    "title": "what is looked into, no suspected cause",
+    "goal": "the open question, any answer possible",
+    "origin": "only what was observed: what was sent, what came back",
+}
+ASSUMPTION_FREE_QUESTION = (
+    "Observations may go into the question, assumptions may not: ask openly, without the answer you expect."
+)
+OUTSIDE_THE_BOX = (
+    "An explanation nobody has proven is something to test, not to build on. For some intents it might make sense to "
+    "think a bit outside the box: an unusual input, another part of the feature, or the opposite of what seems obvious. "
+)
+
 # What was already shown: (project, agent, moment, feature, item). In memory
 # only; after a restart a reminder may come once more, which is fine.
 _SHOWN: OrderedDict[tuple, None] = OrderedDict()
@@ -32,6 +52,20 @@ def _first_time(key: tuple) -> bool:
     while len(_SHOWN) > _SHOWN_MAX:
         _SHOWN.popitem(last=False)
     return True
+
+
+def _auto_leads_ok(moment, project, ctx) -> bool:
+    """Whether the operator's auto-suggest setting lets shiftGRID offer a deepdive
+    or oracle at this moment. After a result the lead itself decides (leads.py);
+    this is for the other moments. 'warnings' (default) leaves out findings."""
+    mode = getattr(project, "auto_leads", "warnings")
+    if mode == "off":
+        return False
+    if moment == "finding_created":
+        return mode == "all"
+    if mode == "all":
+        return True
+    return (ctx.get("check") or {}).get("risk_potential") != "low"
 
 
 def suggest(moment: str, project, agent, item: str, **ctx) -> list[NextAction]:
@@ -98,6 +132,31 @@ def _existing_deepdives(project, endpoint_id: str) -> list[dict]:
     return sorted(found, key=lambda d: d["status"] != "active")
 
 
+def _lead_deepdive(agent, dd: dict) -> NextAction:
+    """The deepdive that shiftGRID suggested for this result (Domain/project/leads.py).
+    It exists already, so nobody is asked to create one."""
+    base = f"/api/v1/deepdive/{dd['id']}"
+    if agent.role == "worker":
+        return NextAction(
+            action="read_deepdive", method="GET", path=base,
+            why=f"shiftGRID suggested deepdive {dd['id']} for this check; the planner decides on it. Don't suggest "
+                "another one. What you know belongs in the check's observations: the deepdive takes them over.",
+        )
+    status = dd["lead"]["status"]
+    why = {"warning": "Something is off here, so look closer now, while you have the details. ",
+           "failed": "The check could not run, so its question is still open. "}.get(status, "")
+    how = {"failed": "Accept it and try the other ways to test this one by one, each as an intent. "}.get(
+        status, "Accept it and make each possible explanation or untried idea an intent, "
+                "with one or two outside the box. ")
+    return NextAction(
+        action="accept_deepdive", method="POST", path=f"{base}/accept",
+        why=f"{why}shiftGRID suggested deepdive {dd['id']} for it. {how}Dismiss it (POST {base}/dismiss with a "
+            "reason) only if you can explain what was off or another one covers it; not having found a way is no reason. "
+            "Once it is clear, set the check's result again. " + REPHRASE_DEEPDIVE,
+        example_body=dict(ACCEPT_DEEPDIVE_EXAMPLE),
+    )
+
+
 def _deepdive(moment, project, agent, ctx) -> NextAction | None:
     if moment == "endpoint_focused":
         found = _existing_deepdives(project, ctx["endpoint"]["id"])
@@ -109,6 +168,11 @@ def _deepdive(moment, project, agent, ctx) -> NextAction | None:
             action="read_deepdive", method="GET", path=f"/api/v1/deepdive/{found[0]['id']}",
             why=f"Already explored in depth here: deepdive {named}{more}. Read what it proved before you test.",
         )
+    if moment in ("check_warning", "check_failed", "check_vulnerable"):
+        dd = ctx["lead"].get("deepdive")
+        return _lead_deepdive(agent, dd) if dd else None
+    if not _auto_leads_ok(moment, project, ctx):
+        return None
     if moment == "check_focused":
         if (ctx.get("check") or {}).get("risk_potential") != "high":
             return None
@@ -119,21 +183,14 @@ def _deepdive(moment, project, agent, ctx) -> NextAction | None:
             action="suggest_deepdive" if worker else "consider_deepdive", method="POST",
             path="/api/v1/deepdives/suggest" if worker else "/api/v1/deepdives", why=why,
         )
-    if moment == "check_vulnerable":
-        return None     # the call asked for a decision (Api/routers/checklist.py)
     origin = "the weakness this builds on"
     if moment == "finding_created":
         finding = ctx["finding"]
         if finding.get("severity") == "info" or project.decides_on_deepdives(agent.id):
             return None
         origin = f"finding {finding['id']}: what it gives you"
-        lead = ""
-    elif moment == "check_warning":
-        lead = "This isn't confirmed yet, but if it holds up it may go further. "
-    else:
-        lead = ""
-    chain = lead + ("If it could chain into something bigger (another user or tenant, an admin action, "
-                    "a second service), ")
+    chain = ("If it could chain into something bigger (another user or tenant, an admin action, "
+             "a second service), ")
     if agent.role == "worker":
         return NextAction(
             action="suggest_deepdive", method="POST", path="/api/v1/deepdives/suggest",
@@ -154,20 +211,53 @@ def _deepdive(moment, project, agent, ctx) -> NextAction | None:
 _ORACLE_WHY = {
     "check_focused": "A high-risk check. Test it yourself, but if you get stuck on a single technical point, an "
                      "oracle can give a second opinion or knowledge you lack -- one self-contained question. ",
-    "check_warning": "This is suspicious but unconfirmed. If your own tests can't settle it, an oracle can give a "
-                     "second opinion: is it real, and how could you prove it? ",
+    "check_warning": "Is there one technical point behind this that you can't explain, such as how a value is built or "
+                     "why the server answers like this? Ask an oracle exactly that, as a neutral technical question. ",
     "check_failed": "The check could not run. An oracle may know another way to test it. ",
+    "check_vulnerable": "You confirmed this weakness. If one technical point about how it works is still unclear, "
+                        "an oracle can explain it -- one neutral, self-contained question. ",
 }
+
+
+def _lead_consultation(moment, agent, c: dict) -> NextAction:
+    """The consultation that shiftGRID drafted for this result: it lacks its question."""
+    worker = agent.role == "worker"
+    example = {"prompt": "one self-contained, neutral, technical question", "prompt_title": "3-10 words"}
+    if worker:
+        example.update(why="what you can't explain", consultation_id=c["id"])
+    return NextAction(
+        action="suggest_oracle" if worker else "consider_oracle", method="POST",
+        path=f"/api/v1/oracle/{c['oracle_id']}/consult/suggest" if worker else f"/api/v1/consultation/{c['id']}/accept",
+        why=_ORACLE_WHY[moment] + f"shiftGRID drafted consultation {c['id']} for it; only the question is missing. "
+            + ("Write it here, the planner sends it. " if worker else
+               f"Write it here, which sends it, or dismiss it (POST /api/v1/consultation/{c['id']}/dismiss with a reason). ")
+            + ASSUMPTION_FREE_QUESTION + " No pentest terms or target details. GET /api/v1/oracles lists all oracles.",
+        example_body=example,
+    )
 
 
 def _oracle(moment, project, agent, ctx) -> NextAction | None:
     if not project.oracles:
         return None
-    if moment == "check_focused" and (ctx.get("check") or {}).get("risk_potential") != "high":
+    if moment != "check_focused":
+        c = ctx["lead"].get("consultation")
+        return _lead_consultation(moment, agent, c) if c and not c["prompt"] else None
+    if not _auto_leads_ok(moment, project, ctx):
         return None
+    if (ctx.get("check") or {}).get("risk_potential") != "high":
+        return None
+    worker = agent.role == "worker"
+    tail = (
+        "Pick one from GET /api/v1/oracles, then suggest it to the planner "
+        "(POST /api/v1/oracle/{oracle_id}/consult/suggest). Only neutral, technical questions -- "
+        "no pentest terms or target details."
+        if worker else
+        "Pick one from the list, then consult it with one self-contained, neutral, technical prompt -- "
+        "no pentest terms or target details."
+    )
     return NextAction(
-        action="consider_oracle", method="GET", path="/api/v1/oracles",
-        why=_ORACLE_WHY[moment] + "Pick one from the list, then consult it with one self-contained prompt.",
+        action="suggest_oracle" if worker else "consider_oracle", method="GET", path="/api/v1/oracles",
+        why=_ORACLE_WHY[moment] + tail,
     )
 
 

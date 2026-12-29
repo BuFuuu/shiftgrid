@@ -10,11 +10,12 @@ from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, 
 from fastapi.responses import FileResponse
 
 from Application import ProjectService
-from Domain.project.deepdive import DEEPDIVE_STATUSES, deepdive_summary
+from Domain.project.deepdive import DEEPDIVE_STATUSES, deepdive_summary, missing_intents
 
 from ..deps import require_loaded, require_agent, Agent
 from ..schemas import NextAction, RawCaptureMeta, EvidenceSourceType, _AGENT_COMPOSED_DESC
 from ..deepdive_schemas import (
+    AcceptDeepdiveRequest,
     CloseDeepdiveRequest,
     CreateDeepdiveRequest,
     DeepdiveDetail,
@@ -25,6 +26,7 @@ from ..deepdive_schemas import (
     SetMaxIntentsRequest,
     SuggestDeepdiveRequest,
 )
+from ..hints import ACCEPT_DEEPDIVE_EXAMPLE, OUTSIDE_THE_BOX, REPHRASE_DEEPDIVE
 from .._common import (
     _domain_error,
     _notes_gate_if,
@@ -43,6 +45,7 @@ def _summary(dd: dict, p) -> dict:
         "goal": dd["goal"],
         "status": dd["status"],
         "needs_reasoning": s["needs_reasoning"],
+        "missing_intents": s["missing_intents"],
         "reason_focused_by": s["reason_focused_by"],
         "intents": s["intents"],
         "fact_count": s["fact_count"],
@@ -57,22 +60,34 @@ def _next(dd: dict, agent: Agent) -> NextAction:
     if dd["status"] == "suggested":
         return NextAction(
             action="decide_suggestion", method="POST", path=f"{base}/accept",
-            why="A worker suggested this deepdive. The planner or operator accepts it "
-                f"(POST {base}/accept) or dismisses it (POST {base}/dismiss with a reason).",
+            why=("shiftGRID" if dd.get("lead") else "A worker") + " suggested this deepdive. The planner or operator accepts it "
+                f"(POST {base}/accept) or dismisses it (POST {base}/dismiss with a reason). " + REPHRASE_DEEPDIVE,
+            example_body=dict(ACCEPT_DEEPDIVE_EXAMPLE),
         )
     if dd["status"] != "active":
         return NextAction(action="ask_for_work", method="GET", path="/api/v1/work",
                           why=f"this deepdive is {dd['status']}; nothing left to do here")
     holder = dd.get("reason_focused_by") or {}
+    missing = missing_intents(dd)
+    if missing and agent.role != "worker" and holder.get("id") in (None, agent.id):
+        return NextAction(
+            action="plan_deepdive", method="POST", path=f"{base}/reason",
+            why=f"Plan before you explore: comb the origin for every open or untried thread and add {missing} more "
+                "intent(s), each a different way to reach the goal or a thread it names. " + OUTSIDE_THE_BOX +
+                "Then explore them and the direct attempt, one by one.",
+            example_body={"plan": "1) … 2) …", # The same title each time: copied as it is, it is refused as a duplicate.
+                          "intents": [{"title": "<one concrete way, as a short instruction>"}] * max(missing, 2)},
+        )
     if holder.get("id") == agent.id:
         return NextAction(
             action="submit_reasoning", method="POST", path=f"{base}/reason",
-            why="You hold the Reason task: read the facts, then add intents, drop open ones, "
-                "update the plan, or complete it with the facts that prove the goal.",
+            why="You hold the Reason task: re-read the origin and every fact, make each open or untried thread an "
+                "intent (miss none), drop open ones, "
+                "update the plan, or complete it with the facts that prove the goal. " + OUTSIDE_THE_BOX.rstrip(),
             example_body={"plan": "1) … 2) …", "intents": [{"title": "Try X", "from_facts": ["f1"]}]},
         )
     summary = deepdive_summary(dd)
-    if summary["needs_reasoning"] and not holder:
+    if summary["needs_reasoning"] and not holder and not missing:
         return NextAction(action="focus_reasoning", method="POST", path=f"{base}/reason/focus",
                           why="New facts arrived since the last reasoning.")
     for intent in dd.get("intents", []):
@@ -83,11 +98,12 @@ def _next(dd: dict, agent: Agent) -> NextAction:
                 example_body={"text": "What you found, as one confirmed observation.", "command_log": []},
             )
     for intent in dd.get("intents", []):
-        if intent.get("status") == "open":
+        if intent.get("status") == "open" and not missing:
             return NextAction(action="focus_intent", method="POST", path=f"{base}/intent/{intent['id']}/focus",
                               why=f"Open intent: {intent['title']}")
     return NextAction(action="ask_for_work", method="GET", path="/api/v1/work",
-                      why="Every intent here is taken or explored; GET /work for something else.")
+                      why="The planner adds the first intents; GET /work for something else." if missing else
+                      "Every intent here is taken or explored; GET /work for something else.")
 
 
 def _detail(dd: dict, agent: Agent, p) -> dict:
@@ -133,7 +149,7 @@ def create_deepdive(
     agent: Agent = Depends(require_agent),
 ):
     """Start a deepdive (planner). It begins with one bootstrap intent that tries
-    the goal directly. Workers suggest instead: POST /deepdives/suggest."""
+    the goal directly. Add the other directions (POST .../reason) before any is explored. Workers suggest instead: POST /deepdives/suggest."""
     p = service.current
     try:
         dd = p.create_deepdive(body.title, body.goal, origin=body.origin, endpoint_ids=body.endpoint_ids,
@@ -184,10 +200,13 @@ def _transition(service: ProjectService, agent: Agent, deepdive_id: str, fn) -> 
 
 
 @router.post("/deepdive/{deepdive_id}/accept", response_model=DeepdiveDetail)
-def accept_deepdive(deepdive_id: str, service: ProjectService = Depends(require_loaded),
+def accept_deepdive(deepdive_id: str, body: AcceptDeepdiveRequest, service: ProjectService = Depends(require_loaded),
                     agent: Agent = Depends(require_agent)):
-    """Turn a suggestion into an active deepdive (planner)."""
-    return _transition(service, agent, deepdive_id, lambda p: p.accept_deepdive(deepdive_id, agent.tag()))
+    """Turn a suggestion into an active deepdive (planner). Read it first, then
+    send its title, goal and origin rephrased: the observations stay, every
+    assumption goes. What the suggestion already says neutrally may stay as it is."""
+    return _transition(service, agent, deepdive_id,
+                       lambda p: p.accept_deepdive(deepdive_id, agent.tag(), rephrased=body.model_dump()))
 
 
 @router.post("/deepdive/{deepdive_id}/dismiss", response_model=DeepdiveDetail)

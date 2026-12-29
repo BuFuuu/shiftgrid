@@ -3421,6 +3421,16 @@ body[data-section="deepdives"] .focus-mark { --mark: var(--ic-deepdives); }
   .step-title { flex-basis: auto; width: auto; max-width: 100%; border-right: none; padding-right: 0; }
 }
 .step-scope { flex: 0 0 auto; }
+/* A check's title; a low-priority check has a tiny mark at the title's top right.
+   When space runs out the category goes first, then the title, never the mark. */
+:is(.step-title, .check-row-title):has(> .check-title-text) { display: flex; align-items: baseline; }
+.check-title-text { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.check-title-text:has(+ .low-prio-tag) { max-width: calc(100% - 40px); }
+.check-title-extra { flex: 0 1 auto; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; }
+.low-prio-tag {
+  flex: 0 0 auto; align-self: flex-start; margin-left: 3px;
+  color: var(--muted); font-size: 9px; font-weight: 500; line-height: 1; white-space: nowrap;
+}
 .step-lock { flex: 0 0 auto; }
 .step-status-form { flex: 0 0 auto; margin: 0; }
 .step-notes-form { flex: 1 1 240px; margin: 0; min-width: 0; flex-wrap: nowrap; align-items: flex-start; }
@@ -4980,8 +4990,8 @@ details.endpoint-card.consultation-card,
 .cons-answered-model { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--muted); cursor: help; }
 .cons-answered-model code { font-size: 11px; color: var(--text); }
 
-/* Status filter tiles (3 instead of the endpoint page's 5). */
-.oracle-log-toolbar .endpoint-filter-stats { grid-template-columns: repeat(3, 1fr); }
+/* Status filter tiles. */
+.oracle-log-toolbar .endpoint-filter-stats { grid-template-columns: repeat(5, 1fr); }
 .check-filter-stat.f-pending   { --stat-color: var(--accent); }
 .check-filter-stat.f-answered  { --stat-color: var(--ok); }
 .check-filter-stat.f-rejected  { --stat-color: var(--muted); }
@@ -5059,9 +5069,14 @@ details.endpoint-card.consultation-card,
 .consultation-card.cons-answered,
 .consultation-card.cons-answered[open] { border-left-color: var(--ok); }
 .consultation-card.cons-rejected { opacity: 0.8; border-left-color: var(--muted); }
+.consultation-card.cons-suggested,
+.consultation-card.cons-suggested[open] { border-left-color: var(--sp-purple); }
+.consultation-card.cons-dismissed { opacity: 0.8; border-left-color: var(--muted); }
+.check-filter-stat.f-dismissed { --stat-color: var(--muted); }
 
 .cons-prompt-title { cursor: help; }
 .pill.cons-status-pill { font-weight: 600; }
+.pill.cons-status-pill-suggested { background: color-mix(in srgb, var(--sp-purple) 18%, transparent); color: var(--sp-purple); }
 .pill.cons-status-pill-pending  { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .pill.cons-status-pill-answered { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .pill.cons-status-pill-rejected { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted); }

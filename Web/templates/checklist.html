@@ -96,18 +96,20 @@
   <h2>Global checks <span class="muted small">{{ global_count }}</span></h2>
 
   {% for group in global_groups %}
-    {% set group_focused = false %}
+    {% set jobs = namespace(all=[]) %}
     {% for item in group.checks %}
       {% set r = item.results.get('_global', {}) %}
-      {% if r.status == 'focused' %}{% set group_focused = true %}{% endif %}
+      {% if r.status == 'focused' %}{% set jobs.all = jobs.all + [(r.focused_by, item.title)] %}{% endif %}
     {% endfor %}
-    <details id="check-category-{{ group.id }}" class="check-category global-category {% if group_focused %}category-focused{% endif %}" data-category="global-{{ group.id }}" {% if group_focused %}open{% endif %}>
+    {% set group_focused = jobs.all | length > 0 %}
+    <details id="check-category-{{ group.id }}" class="check-category global-category" data-category="global-{{ group.id }}" {% if group_focused %}open{% endif %}>
       <summary class="check-category-head">
         <span class="check-category-title">
           <span class="check-category-icon">{{ category_icon(group.id) }}</span>
           <span>{{ group.name }}</span>
         </span>
         <span class="muted small">{{ group.checks | length }} checks</span>
+        {{ work_mark(jobs.all, folded=True) }}
       </summary>
       <ul class="check-rows-list stage-steps">
         {% for item in group.checks %}
@@ -151,6 +153,7 @@
                     {% endfor %}
                   </span>
                 {% endif %}
+                {{ deepdive_hint(r) }}
                 <form method="post" action="{{ url_for('web.reset_check', check_id=item.id) }}" class="inline-form">
                   <input type="hidden" name="return_to" value="checklist">
                   <button type="submit" class="ctx-icon-svg reset-btn" data-tooltip="Reset check" aria-label="Reset check" onclick="return confirm('Reset this check? Its status, observations, and evidence will be cleared so it can be worked again.');">
@@ -194,9 +197,6 @@
                 </button>
               </div>
             </div>
-            {% if r.deepdive_decision and r.status in ('vulnerable', 'warning') %}
-            <p class="muted small deepdive-decision"><b>Deepdive: {{ 'yes' if r.deepdive_decision.start else 'no' }}.</b> {{ r.deepdive_decision.reason }}</p>
-            {% endif %}
             <div class="step-notes-editor check-row-notes-editor row-editor" hidden>
               <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-notes-form">
                 <input type="hidden" name="return_to" value="checklist">

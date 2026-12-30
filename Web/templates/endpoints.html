@@ -71,13 +71,11 @@
           {% endfor %}
         </span>
       {% endif %}
+      {{ deepdive_hint(r) }}
       <button type="button" class="ctx-icon-svg endpoint-check-upload-toggle" aria-label="Upload raw capture" data-tooltip="Upload raw 3rd-party tool output / screenshot / log" data-empty="true" aria-expanded="false">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       </button>
     </div>
-    {% if r.deepdive_decision and r.status in ('vulnerable', 'warning') %}
-    <p class="muted small deepdive-decision"><b>Deepdive: {{ 'yes' if r.deepdive_decision.start else 'no' }}.</b> {{ r.deepdive_decision.reason }}</p>
-    {% endif %}
     <div class="step-notes-editor row-editor" hidden>
       <form method="post" action="{{ url_for('web.update_check', check_id=item.id) }}" class="inline-form step-notes-form">
         <input type="hidden" name="return_to" value="endpoints">
@@ -171,6 +169,9 @@
         <span>{{ group_name }}</span>
       </span>
       <span class="feature-group-meta">
+        {% set jobs = namespace(all=[]) %}
+        {% for a in endpoints_in_group if a.status == 'focused' %}{% set jobs.all = jobs.all + [(a.focused_by, a.name)] %}{% endfor %}
+        {{ work_mark(jobs.all, folded=True) }}
         <span class="muted small">{{ endpoints_in_group | length }} endpoint{{ '' if endpoints_in_group | length == 1 else 's' }}</span>
         {% if not is_unassigned %}
           <form method="post" action="{{ url_for('web.delete_feature_group', group_id=gid) }}" class="inline" onclick="event.stopPropagation();">
@@ -203,7 +204,7 @@
               </div>
               <div class="endpoint-summary-meta">
                 <span class="pill">{{ a.type }}</span>
-                <span class="pill endpoint-status-pill endpoint-status-pill-{{ endpoint_status | replace('-', '_') }}">{{ endpoint_status }}</span>{% if endpoint_status == 'focused' %}{{ focus_mark(a.focused_by, inline=True) }}{% endif %}
+                <span class="pill endpoint-status-pill endpoint-status-pill-{{ endpoint_status | replace('-', '_') }}">{{ endpoint_status }}</span>{% if endpoint_status == 'focused' %}{{ work_mark([(a.focused_by, a.name)]) }}{% endif %}
                 {{ runs_control(url_for('web.set_endpoint_runs', endpoint_id=a.id), a.get('runs', 1), a.get('runs_completed', 0), {'return_to': url_for('web.endpoints') ~ '#endpoint-' ~ a.id}, 'endpoint') }}
                 {% if endpoint_status == 'tested' and a.tested_at %}
                   <span class="done-at-stamp" title="Tested">

@@ -19,8 +19,7 @@ small and focused on the whole test. Workers use the `shiftgrid-worker` skill.
 - **HTTP requests to the shiftGRID API**: nothing else on the network. Never
   contact the target.
 - **Starting sub-agents** (workers). The default is that you start subagents
-  yourself. But maybe you are asked to not start subagents and the worker agents
-  are started somewhere else.
+  yourself.
 - No shell, no scanners, no browser, no files from the test. Never download raw
   captures; read observations, facts and the notes instead.
 

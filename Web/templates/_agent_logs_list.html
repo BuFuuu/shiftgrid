@@ -1,59 +1,187 @@
 {# The agent log itself: who, filters and the entries. Swapped in place by agent_logs.html. #}
-{% macro here(agent_id, what, count=none) -%}
-{{ url_for('web.agent_logs', agent=agent_id or none, show=what if what != 'actions' else none, limit=count) }}
+{% macro here(agent_id, what, count=none, all_workers=every_worker) -%}
+{{ url_for('web.agent_logs', agent=agent_id or none, show=what if what != 'all' else none, limit=count, workers='all' if all_workers else none) }}
 {%- endmacro %}
+{% macro role_pill(role) %}<span class="nav-pop-role" data-role="{{ role or 'general' }}">{{ role or 'general' }}</span>{% endmacro %}
+{% macro agent_icon() %}<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="3.1" r="1.05" fill="currentColor" stroke="none"/><path d="M12 4.15v2.35"/><rect x="5.5" y="6.5" width="13" height="11" rx="3.4"/><circle cx="9.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/></svg>{% endmacro %}
+{% macro arrow() %}<svg class="log-arrow" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v6a4 4 0 0 0 4 4h10M15 10l4 4-4 4"/></svg>{% endmacro %}
+{% macro name_task(w) %}<b>{{ w.alias }}</b>{% if w.task %} <span class="team-task">({{ w.task.name }})</span>{% endif %}{% endmacro %}
+
+{% macro log_rows(entries, show_who) %}
+<ol class="log-list">
+  {% for r in entries %}
+  <li data-ts="{{ r.ts }}" data-agent="{{ r.agent.id }}" class="log-row{% if r.kind == 'start' %} is-start{% endif %}" style="--group-ink: var(--ic-{{ r.section }}, var(--accent))">
+    <time>{{ r.time }}</time>
+    {% if show_who %}{% set w = workers.get(r.agent.id) %}<a class="log-who" href="{{ here(r.agent.id, show) }}" title="{{ r.agent.alias or r.agent.id }}{% if w and w.task %} ({{ w.task.name }}){% endif %}">{{ r.agent.alias or r.agent.id }}</a>{% endif %}
+    {% if r.kind == 'start' %}
+    <span class="log-what">{{ arrow() }}started <a href="{{ here(r.worker.id, show) }}">{{ r.worker.alias }}</a>{% if r.worker.task %} <span class="team-task">({{ r.worker.task.name }})</span>{% endif %}</span>
+    {% elif r.kind == 'command' %}
+    <details class="log-what log-command" data-key="{{ r.ts }}-{{ r.agent.id }}-{{ r.title }}">
+      <summary>ran <code>{{ r.command.split('\n')[0] | truncate(110, True) }}</code></summary>
+      {% if r.title %}<p>{{ r.title }}</p>{% endif %}
+      <pre class="guide-code"><code>{{ r.command }}</code></pre>
+      {% if r.item %}<p class="muted small">For {% if r.item[1] %}<a href="{{ r.item[1] }}">{{ r.item[0] }}</a>{% else %}{{ r.item[0] }}{% endif %}</p>{% endif %}
+    </details>
+    {% else %}
+    <span class="log-what" title="{{ r.call }}">{{ r.before }}
+      {%- if r.plain %} {{ r.plain }}{% endif %}
+      {%- if r.item %}{% if r.item[1] %}<a href="{{ r.item[1] }}">{{ r.item[0] }}</a>{% else %}<b>{{ r.item[0] }}</b>{% endif %}{% endif %}{{ r.after }}
+      {%- if r.outcome %} <span class="log-outcome is-{{ r.outcome[0] }}">{% if r.outcome[0] != 'note' %}{{ r.outcome[0] }}: {% endif %}{{ r.outcome[1] }}</span>{% endif %}
+    </span>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+
+{% macro state(w) %}
+{%- if w.state == 'working' %}<span class="team-state is-working" data-tooltip="Working">working</span>
+{%- elif w.state == 'silent' %}<span class="team-state is-silent" data-tooltip="It still holds its item, but its last request was {{ w.quiet }} ago. It may have ended without finishing.">silent for {{ w.quiet }}</span>
+{%- elif w.state == 'done' %}<span class="team-state is-done" data-tooltip="Done">done</span>
+{%- elif w.state == 'starting' %}<span class="team-state" data-tooltip="Starting">starting</span>
+{%- else %}<span class="team-state is-silent" data-tooltip="It never took an item.">no task</span>{% endif %}
+{%- endmacro %}
+
+{# All agents, or one of them: a button that opens a searchable list. agent_logs.html runs it. #}
+{% macro picker() %}
+{% set on = agents | selectattr('id', 'equalto', agent) | first if agent else none %}
+<div class="log-pick{% if agent %} is-on{% endif %}">
+  {# Back to how the page opens: everyone, no filter. #}
+  <a class="log-pick-everyone" href="{{ url_for('web.agent_logs') }}"{% if not agent %} aria-current="true"{% endif %}>All agents</a>
+  <button type="button" class="log-pick-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="log-pick-pop">
+    {{ agent_icon() }}
+    <span class="log-pick-name">{% if agent %}{{ on.alias if on else agent }}{% if worker and worker.task %} <span class="team-task">({{ worker.task.name }})</span>{% endif %}{% else %}Choose an agent{% endif %}</span>
+    <svg class="log-pick-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+  </button>
+  <div class="log-pick-pop" id="log-pick-pop" hidden>
+    <label class="log-pick-search">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L20 20"/></svg>
+      <input type="text" class="list-search-input" placeholder="Search agents and tasks" role="combobox" aria-label="Search agents and tasks" aria-expanded="true" aria-controls="log-pick-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="log-pick-list" id="log-pick-list" role="listbox" aria-label="Agents">
+      {% for a in agents if a.id %}{% set w = workers.get(a.id) %}
+      <a class="log-pick-item" id="log-pick-{{ loop.index }}" role="option" tabindex="-1" aria-selected="{{ 'true' if a.id == agent else 'false' }}" href="{{ here(a.id, show) }}" data-name="{{ a.alias }}" data-text="{% if w and w.task %}{{ w.task.name }}{% for m in w.more %} {{ m.name }}{% endfor %}{% endif %}" data-kind="{{ a.role or 'general' }} {{ a.model or '' }}" title="{{ a.alias }}{% if w and w.task %} ({{ w.task.name }}){% endif %}{% if a.model %}, {{ a.model }}{% endif %}">
+        <span class="log-pick-name">{{ a.alias }}{% if w and w.task %} <span class="team-task">({{ w.task.name }})</span>{% endif %}</span>
+        {% if w and w.state == 'working' %}{{ state(w) }}{% elif a.role != 'worker' %}{{ role_pill(a.role) }}{% endif %}
+        <small aria-label="{{ a.count }} action{{ '' if a.count == 1 else 's' }}">{{ a.count }}</small>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="log-pick-none" hidden>No agent or task found.</p>
+  </div>
+</div>
+{% endmacro %}
+
+{# A coloured bar: one item of an agent, with its title on hover and a link to it. #}
+{% macro bar(b, linked=true) %}
+{%- set tip = (b.task.name if b.task else 'No item taken') ~ '\n' ~ b.from ~ ' to ' ~ b.to ~ ', ' ~ b.took -%}
+{%- set link = linked and b.task and b.task.link -%}
+<{{ 'a' if link else 'span' }} class="run-bar"{% if link %} href="{{ b.task.link }}"{% endif %} style="left: {{ b.left }}%; width: {{ b.width }}%; --group-ink: var(--ic-{{ b.task.section if b.task else 'none' }}, var(--muted))" data-tooltip="{{ tip }}" aria-label="{{ tip | replace('\n', ', ') }}"></{{ 'a' if link else 'span' }}>
+{%- endmacro %}
+
+{# The large time line of one team, shown in the window of agent_logs.html. #}
+{% macro run_chart(t) %}
+{% set c = t.chart %}
+<p class="run-facts muted"><b>{{ c.took }}</b> in total, <b>{{ t.workers | length }}</b> worker{{ '' if t.workers | length == 1 else 's' }}, at most <b>{{ c.most }}</b> at once{% if c.idle %}, no worker running for <b>{{ c.idle }}</b>{% endif %}, <b>{{ c.findings }}</b> finding{{ '' if c.findings == 1 else 's' }} written</p>
+<div class="run-legend muted">
+  {% for k in c.sections %}<span><i style="background: var(--ic-{{ k }})"></i>{{ {'workflow': 'Step', 'checklist': 'Check', 'endpoints': 'Endpoint', 'deepdives': 'Deepdive'}[k] }}</span>{% endfor %}
+  <span><i class="is-finding"></i>Finding</span>
+  {% if t.planner %}<span><i class="is-mark"></i>Planner action</span>{% endif %}
+</div>
+<div class="run-scroll">
+<div class="run-chart">
+  <div class="run-row run-head">
+    <span>Agent</span>
+    <div class="run-lane">{% for k in c.ticks %}<span class="run-time" style="left: {{ k.left }}%">{{ k.label }}</span>{% endfor %}</div>
+    <span>State</span><span class="run-n">Time</span><span class="run-n">Actions</span>
+  </div>
+  {% for r in c.rows %}
+  <div class="run-row{% if r.is_planner %} is-planner{% endif %}">
+    <a class="run-name" href="{{ here(r.id, show) }}" title="{{ r.alias }}{% if r.task %} ({{ r.task.name }}){% endif %}">{{ name_task(r) }}{% if r.is_planner %} {{ role_pill('planner') }}{% endif %}</a>
+    <div class="run-lane">
+      {% for k in c.ticks %}<i class="run-grid" style="left: {{ k.left }}%"></i>{% endfor %}
+      {% for k in c.cuts %}<i class="run-cut" style="left: {{ k.left }}%" data-tooltip="Nothing happened for {{ k.took }}, cut short here"></i>{% endfor %}
+      {% for b in r.bars %}{{ bar(b) }}{% endfor %}
+      {% for m in r.marks %}<{{ 'a' if m.link else 'span' }} class="run-mark{% if m.finding %} is-finding{% endif %}"{% if m.link %} href="{{ m.link }}"{% endif %} style="left: {{ m.left }}%" data-tooltip="{{ m.lines | join('\n') }}" aria-label="{{ m.lines | join(', ') }}"{% if not m.finding %} tabindex="-1"{% endif %}></{{ 'a' if m.link else 'span' }}>{% endfor %}
+    </div>
+    <span>{% if r.state %}{{ state(r) }}{% endif %}</span>
+    <span class="run-n" title="{{ r.from }} to {{ r.to }}">{{ r.took }}</span><span class="run-n">{{ r.count }}</span>
+  </div>
+  {% endfor %}
+</div>
+</div>
+{% endmacro %}
+
 <div class="log" data-v="{{ version }}">
   {% if agents %}
-  <nav class="log-agents" aria-label="Agents">
-    <a class="log-agent{% if agent is none %} is-on{% endif %}" href="{{ here(none, show) }}"{% if agent is none %} aria-current="true"{% endif %}><b>All agents</b></a>
-    {% for a in agents if a.id %}
-    <a class="log-agent{% if agent == a.id %} is-on{% endif %}" href="{{ here(a.id, show) }}"{% if agent == a.id %} aria-current="true"{% endif %}>
-      <b>{{ a.alias }}</b>
-      <span class="nav-pop-role" data-role="{{ a.role or 'general' }}">{{ a.role or 'general' }}</span>
-      {% if a.model %}<small>{{ a.model }}</small>{% endif %}
-      <small>{{ a.count }} action{{ '' if a.count == 1 else 's' }}</small>
-    </a>
-    {% endfor %}
-  </nav>
+  <div class="log-tools">
   <div class="dd-seg log-show" role="group" aria-label="Show">
     {% for key, label in show_options.items() %}
     <a class="dd-seg-btn{% if show == key %} is-on{% endif %}" href="{{ here(agent, key) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>
     {% endfor %}
   </div>
+  {{ picker() }}
+  </div>
   {% endif %}
+
+  {% for t in teams %}
+  <section class="team" data-axis="{{ t.axis | tojson }}">
+    <div class="team-lead{% if t.planner and t.planner.id == agent %} is-picked{% endif %}">
+      {% if t.planner %}
+      <a href="{{ here(t.planner.id, show) }}"><b>{{ t.planner.alias }}</b></a> {{ role_pill('planner') }}
+      {% else %}<b>Workers</b>{% endif %}
+      <span class="muted small">{% if t.planner %}started {% endif %}{{ t.workers | length }} worker{{ '' if t.workers | length == 1 else 's' }}{% if t.working %}, {{ t.working }} working now{% endif %}</span>
+      <button type="button" class="team-enlarge" data-chart-open="{{ loop.index }}" aria-haspopup="dialog" aria-label="Enlarge the time line" title="Enlarge the time line"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button>
+    </div>
+    <template data-chart="{{ loop.index }}" data-title="{% if t.planner %}{{ t.planner.alias }} and its workers{% else %}Workers{% endif %}">{{ run_chart(t) }}</template>
+    <div class="team-axis" aria-hidden="true"><div>{% for k in t.ticks %}<span style="left: {{ k.left }}%">{{ k.label }}</span>{% endfor %}</div></div>
+    <ol class="team-list{% if not t.planner %} is-loose{% endif %}">
+      {% for w in t.shown %}
+      <li class="team-item is-{{ w.state }}{% if w.id == agent %} is-picked{% endif %}">
+          <div class="team-row">
+            <a class="team-name" href="{{ here(w.id, show) }}" title="{{ w.alias }}{% if w.task %} ({{ w.task.name }}){% endif %}">{{ name_task(w) }}</a>
+            {% if w.more %}<span class="team-more" data-tooltip="A worker should do one item. This one also took: {% for m in w.more %}{{ m.name }}{{ ', ' if not loop.last }}{% endfor %}">+{{ w.more | length }} more</span>{% endif %}
+            {{ state(w) }}
+            <div class="team-track" data-agent="{{ w.id }}">{% for k in t.ticks %}<i style="left: {{ k.left }}%"></i>{% endfor %}{% for b in w.small %}{{ bar(b, false) }}{% endfor %}</div>
+            <span class="team-took">{{ w.took }}</span>
+          </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endfor %}
+  {% if teams and hidden_workers %}<p class="team-all"><a class="btn small" href="{{ here(agent, show, none, true) }}">Show all {{ workers | length }} workers</a></p>{% endif %}
 
   {% if nothing_recorded and agents %}
   <p class="muted small">Actions are recorded from now on. Earlier work shows only the commands agents reported.</p>
   {% endif %}
 
+  {# Below the chart the log scrolls by itself, so that it can follow the mouse on the chart. #}
+  <div class="log-card{% if teams %} is-fixed{% endif %}">
+  {% if agents %}
+  <div class="log-bar{% if agent %} is-on{% endif %}">
+    <h2>{{ 'Agent log' if agent else 'All agent logs' }}</h2>
+    {% if agent %}
+    {% set on = agents | selectattr('id', 'equalto', agent) | first %}
+    <span class="log-chip" title="The log shows only this agent">
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.4V19l-3.6-2v-4.6z"/></svg>
+      <span><b>{{ on.alias if on else agent }}</b>{% if worker and worker.task %} <span class="team-task">({{ worker.task.name }})</span>{% endif %}</span>
+      <a href="{{ here(none, show) }}" aria-label="Remove the filter" title="Remove the filter"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+    </span>
+    {% if worker and worker.task and worker.task.link %}<a class="small" href="{{ worker.task.link }}">Open its task</a>{% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
+  <div{% if teams %} class="log-follow" tabindex="0" role="region" aria-label="Log"{% endif %}>
   {% for d in days %}
   <h2 class="log-day">{{ d.day }}</h2>
-  <ol class="log-list">
-    {% for r in d.rows %}
-    <li class="log-row{% if r.read %} is-read{% endif %}" style="--group-ink: var(--ic-{{ r.section }}, var(--accent))">
-      <time>{{ r.time }}</time>
-      {% if agent is none %}<a class="log-who" href="{{ here(r.agent.id, show) }}">{{ r.agent.alias or r.agent.id }}</a>{% endif %}
-      {% if r.kind == 'command' %}
-      <details class="log-what log-command" data-key="{{ r.ts }}-{{ r.agent.id }}-{{ r.title }}">
-        <summary>ran <code>{{ r.command.split('\n')[0] | truncate(110, True) }}</code></summary>
-        {% if r.title %}<p>{{ r.title }}</p>{% endif %}
-        <pre class="guide-code"><code>{{ r.command }}</code></pre>
-        {% if r.item %}<p class="muted small">For {% if r.item[1] %}<a href="{{ r.item[1] }}">{{ r.item[0] }}</a>{% else %}{{ r.item[0] }}{% endif %}</p>{% endif %}
-      </details>
-      {% else %}
-      <span class="log-what" title="{{ r.call }}">{{ r.before }}
-        {%- if r.plain %} <code>{{ r.plain }}</code>{% endif %}
-        {%- if r.item %}{% if r.item[1] %}<a href="{{ r.item[1] }}">{{ r.item[0] }}</a>{% else %}<b>{{ r.item[0] }}</b>{% endif %}{% endif %}{{ r.after }}
-        {%- if r.outcome %} <span class="log-outcome is-{{ r.outcome[0] }}">{% if r.outcome[0] != 'note' %}{{ r.outcome[0] }}: {% endif %}{{ r.outcome[1] }}</span>{% endif %}
-      </span>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ol>
+  {{ log_rows(d.rows, agent is none) }}
   {% else %}
-  <div class="panel log-empty">
+  <div class="log-empty">
     <p>{% if agents %}Nothing here with this filter.{% else %}No agent has worked on this project yet. Once one does, each of its actions shows up here by itself.{% endif %}</p>
   </div>
   {% endfor %}
   {% if total > limit %}<p class="log-more"><a class="btn small" href="{{ here(agent, show, limit + page) }}">Show older ({{ total - limit }} more)</a></p>{% endif %}
+  </div>
+  </div>
 </div>

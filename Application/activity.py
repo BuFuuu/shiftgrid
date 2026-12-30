@@ -15,6 +15,8 @@ import json
 import time
 from pathlib import Path
 
+from . import presence
+
 FILE = "activity.jsonl"
 MAX_BYTES = 5_000_000       # then the older half goes
 _MAX_BODY = 256_000         # bigger bodies are passed on but not looked at
@@ -51,6 +53,50 @@ def read(folder: Path) -> list[dict]:
     except OSError:
         pass
     return out
+
+
+# What a call means for the item it is about. An agent claims an item before it
+# works on it, and settles it with a result or hands it back.
+_STEP_CALLS = ("PUT /workflow/phases/{phase_id}/steps/{step_id}", "PUT /workflow/{workflow_id}/step/{step_id}")
+_CHECK = "PUT /check/{check_id}/status"
+_INTENT = "POST /deepdive/{deepdive_id}/intent/{intent_id}/"
+_ENDPOINT = "POST /endpoint/{endpoint_id}/"
+_RESULTS = ("done", "skipped", "passed", "vulnerable", "warning", "failed", "not applicable")
+
+
+def item_of(ids: dict) -> dict:
+    """The ids that name the item an agent claims: an intent, an endpoint, a check
+    or a step. A check on an endpoint belongs to the endpoint."""
+    for keys in (("deepdive_id", "intent_id"), ("endpoint_id",), ("check_id",), ("step_id",)):
+        if all(ids.get(k) for k in keys):
+            return {k: ids[k] for k in keys}
+    return {}
+
+
+def claim(entry: dict) -> dict:
+    """The item this call claimed, or {}."""
+    call, ids, status = entry.get("call", ""), entry.get("ids") or {}, entry.get("set")
+    if (entry.get("code") or 0) >= 400:
+        return {}
+    if call in (_INTENT + "focus", _ENDPOINT + "focus"):
+        return item_of(ids)
+    if status == "focused" and (call in _STEP_CALLS or (call == _CHECK and not ids.get("endpoint_id"))):
+        return item_of(ids)
+    return {}
+
+
+def release(entry: dict) -> dict:
+    """The item this call settled or handed back, or {}."""
+    call, ids, status = entry.get("call", ""), entry.get("ids") or {}, entry.get("set")
+    if (entry.get("code") or 0) >= 400:
+        return {}
+    if call in (_INTENT + "fact", _INTENT + "unfocus", _ENDPOINT + "finish", _ENDPOINT + "unfocus"):
+        return item_of(ids)
+    if status in (*_RESULTS, "pending") and (call in _STEP_CALLS or (call == _CHECK and not ids.get("endpoint_id"))):
+        return item_of(ids)
+    if call == "PUT /endpoint/{endpoint_id}" and status == "tested":
+        return item_of(ids)
+    return {}
 
 
 def _json(raw: bytes) -> dict:
@@ -147,3 +193,4 @@ class Recorder:
             if scope["method"] == "POST" and _short(answer.get("id")):
                 entry["new_id"] = _short(answer["id"])
         append(self.service.current.folder, entry)
+        presence.progress(agent.id, claimed=claim(entry), released=release(entry))

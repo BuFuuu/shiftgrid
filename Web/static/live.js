@@ -253,8 +253,10 @@
       title.textContent = heading || 'Active now';
       frag.appendChild(title);
       list.forEach(function (w) {
-        var card = document.createElement('div');
+        // Each card opens the log of its own agent.
+        var card = document.createElement(hasLog(w) ? 'a' : 'div');
         card.className = 'nav-pop-card';
+        if (hasLog(w)) card.href = logUrl(w);
         var icon = document.createElement('span');
         icon.innerHTML = AGENT_SVG;
         card.appendChild(icon.firstChild);
@@ -271,6 +273,12 @@
         role.textContent = roleName;
         alias.appendChild(role);
         body.appendChild(alias);
+        if (w && w.task && typeof w.task === 'string') {
+          var task = document.createElement('div');
+          task.className = 'nav-pop-task';
+          task.textContent = '(' + w.task + ')';
+          body.appendChild(task);
+        }
         if (w && w.model) {
           var meta = document.createElement('div');
           meta.className = 'nav-pop-meta';
@@ -302,7 +310,7 @@
         if (hasLog(w)) {
           var more = document.createElement('div');
           more.className = 'nav-pop-ago nav-pop-more';
-          more.textContent = 'Click for its log';
+          more.textContent = 'Open its log';
           body.appendChild(more);
         }
         card.appendChild(body);
@@ -351,19 +359,28 @@
       var maxLeft = window.scrollX + document.documentElement.clientWidth - tipRect.width - 8;
       if (left > maxLeft) left = maxLeft;
       if (left < window.scrollX + 4) left = window.scrollX + 4;
+      // In the menu the cards open beside it, so they don't cover the links below.
+      var menu = cards && el.closest('.sidebar');
+      if (menu && menu.getBoundingClientRect().right + 8 + tipRect.width < document.documentElement.clientWidth) {
+        left = rect.right + window.scrollX + 10;
+        top = window.scrollY + Math.max(4, Math.min(rect.top - 12, document.documentElement.clientHeight - tipRect.height - 4));
+      }
       tip.style.left = left + 'px';
       tip.style.top = top + 'px';
     }
     function hide() {
       clearTimeout(hideTimer);
+      // Cards can be clicked: leave time to move the mouse onto them.
       hideTimer = setTimeout(function () {
         tip.setAttribute('data-visible', 'false');
         tooltipVisible = false;
         // A reload deferred while the tooltip was up can run now the operator has
         // looked away — don't make them wait for the next poll tick.
         if (pendingReload && !isBusy()) { pendingReload = false; performReload(); }
-      }, 60);
+      }, tip.classList.contains('has-cards') ? 250 : 60);
     }
+    tip.addEventListener('mouseenter', function () { if (tip.classList.contains('has-cards')) clearTimeout(hideTimer); });
+    tip.addEventListener('mouseleave', hide);
     function handle(e, fn) {
       // The live-activity icons carry their agent cards on data-cards and no
       // data-tooltip, so match either — otherwise hovering them shows nothing.
@@ -429,9 +446,9 @@
   // ---- live presence (nav activity icons) ----
   // The nav marks are rendered by the server on load and kept current here
   // WITHOUT a reload: a light poll of /project/presence brings new activity,
-  // and a faster timer animates each icon's glow/fade from its data-ts (the
-  // agent's last request, epoch ms). Server-side presence is in-memory, so a
-  // busy agent costs no disk write.
+  // and a faster timer animates each icon's glow/fade from the age of its agents'
+  // last requests. Server-side presence is in-memory, so a busy agent costs no
+  // disk write.
   var BOT_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="3.1" r="1.05" fill="currentColor" stroke="none"/><path d="M12 4.15v2.35"/><rect x="5.5" y="6.5" width="13" height="11" rx="3.4"/><circle cx="9.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12.2" r="1.15" fill="currentColor" stroke="none"/></svg>';
   var PRESENCE_TARGETS = [
     { section: 'workflow',  sel: '.sidebar nav a[href$="/workflow"]',  link: true },
@@ -442,10 +459,13 @@
     { section: 'notes',     sel: '.sidebar nav a[href$="/notes"]',     link: true },
     { section: 'findings',  sel: '.sidebar nav a[href$="/findings"]',  link: true }
   ];
-  var GLOW_MS = 5 * 60 * 1000, WINDOW_MS = 30 * 60 * 1000;
+  // An agent's icon glows for a minute after each request, then dims over ten minutes and
+  // stays that dim. A worker that finished its item fades out (DONE_S in presence.py).
+  var GLOW_MS = 60 * 1000, DIM_MS = 10 * 60 * 1000, DIMMEST = 0.35, DONE_MS = 5 * 1000;
 
   // Clicking an agent's mark opens its log. The operator ("op") has none.
   function hasLog(w) { return !!(w && w.id && w.alias !== 'op'); }
+  function logUrl(w) { return '/project/agent-logs?agent=' + encodeURIComponent(w.id); }
   function openLog(e) {
     var mark = e.target && e.target.closest && e.target.closest('.nav-live, .focus-mark');
     if (!mark || (e.type === 'keydown' && e.key !== 'Enter')) return;
@@ -455,7 +475,7 @@
     e.preventDefault();
     e.stopPropagation();
     // Several agents on one page: show all, newest first.
-    location.href = '/project/agent-logs' + (agents.length === 1 ? '?agent=' + encodeURIComponent(agents[0].id) : '');
+    location.href = agents.length === 1 ? logUrl(agents[0]) : '/project/agent-logs';
   }
   document.addEventListener('click', openLog, true);
   document.addEventListener('keydown', openLog, true);
@@ -472,26 +492,48 @@
     return Math.round(m / 60) + 'h ago';
   }
 
-  // Glow (<5 min), steady fade (5–30 min) or hide (>30 min), from data-ts.
-  // Never fades below ~0.30 so a quiet-but-present agent can't look like a bug.
+  // The server says how long ago each request was; from then on this clock counts.
+  // So the two clocks don't have to agree. A finished worker's fade starts when this page
+  // first hears of it, so that it is always seen in full.
+  var fadeFrom = {};
+  function stamped(workers) {
+    workers.forEach(function (w) {
+      if (w.done) {
+        var key = w.id + ' ' + w.ts_ms;
+        w.fade_from = fadeFrom[key] = fadeFrom[key] || Date.now();
+      }
+      if (w.age_ms !== undefined) { w.ts_ms = Date.now() - w.age_ms; delete w.age_ms; }
+    });
+    return workers;
+  }
+  // How visible an agent is: 1 glows, below that it is dimmed, 0 is gone.
+  function freshness(w) {
+    var now = Date.now();
+    if (w.fade_from) return Math.max(0, 1 - (now - w.fade_from) / DONE_MS);
+    var quiet = now - (w.ts_ms || 0) - GLOW_MS;
+    return quiet <= 0 ? 1 : Math.max(DIMMEST, 1 - (1 - DIMMEST) * quiet / (DIM_MS - GLOW_MS));
+  }
   function decayOne(el) {
-    var ts = parseInt(el.getAttribute('data-ts') || '0', 10);
-    if (!ts) return;
-    var age = Date.now() - ts;
-    if (age > WINDOW_MS) { el.style.display = 'none'; return; }
-    el.style.display = '';
-    if (age <= GLOW_MS) {
-      el.classList.add('is-fresh');
-      el.style.opacity = '';
-    } else {
-      el.classList.remove('is-fresh');
-      var t = (age - GLOW_MS) / (WINDOW_MS - GLOW_MS);
-      el.style.opacity = (0.85 - t * 0.55).toFixed(3);
+    var workers = [];
+    try { workers = JSON.parse(el.getAttribute('data-cards') || '[]'); } catch (e) { /* no cards */ }
+    var live = workers.filter(function (w) { return freshness(w) > 0; });
+    if (live.length < workers.length && !tooltipVisible) {
+      if (live.length) {
+        var next = makeNavLive(live);
+        el.parentNode.replaceChild(next, el);
+        el = next;
+      } else {
+        el.parentNode.classList.remove('is-live');
+        el.parentNode.removeChild(el);
+        return;
+      }
     }
+    var top = Math.max.apply(null, live.map(freshness).concat(0));
+    el.classList.toggle('is-fresh', top === 1);
+    el.style.opacity = top === 1 ? '' : top.toFixed(3);
   }
   function decayPresence() {
-    var marks = document.querySelectorAll('.nav-live[data-ts]');
-    for (var i = 0; i < marks.length; i++) decayOne(marks[i]);
+    document.querySelectorAll('.nav-live').forEach(decayOne);
   }
 
   function makeNavLive(workers) {
@@ -499,8 +541,7 @@
     span.className = 'nav-live' + (workers.length > 1 ? ' is-multi' : '');
     span.setAttribute('tabindex', '0');
     span.setAttribute('role', 'img');
-    span.setAttribute('aria-label', workers.length + ' agent' + (workers.length > 1 ? 's' : '') + ' active here');
-    span.setAttribute('data-ts', String(workers[0].ts_ms || 0));
+    span.setAttribute('aria-label', workers.length + ' agent' + (workers.length > 1 ? 's' : '') + ' here');
     span.setAttribute('data-cards', JSON.stringify(workers));
     if (workers.length > 1) {
       var ghost = document.createElement('span');
@@ -519,7 +560,7 @@
     PRESENCE_TARGETS.forEach(function (t) {
       var container = document.querySelector(t.sel);
       if (!container) return;
-      var workers = (sections && sections[t.section]) || [];
+      var workers = stamped((sections && sections[t.section]) || []);
       var existing = container.querySelector('.nav-live');
       if (existing && existing.parentNode !== container) existing = null;
       if (!workers.length) {
@@ -562,7 +603,11 @@
     markScrolled();
   }
 
+  document.querySelectorAll('.nav-live').forEach(function (el) {
+    try { el.setAttribute('data-cards', JSON.stringify(stamped(JSON.parse(el.getAttribute('data-cards'))))); } catch (e) { /* no cards */ }
+  });
   decayPresence();
-  setInterval(decayPresence, 5000);
-  setInterval(pollPresence, 15000);
+  setInterval(decayPresence, 1000);
+  setInterval(pollPresence, 5000);
+  window.addEventListener('pageshow', function (e) { if (e.persisted) pollPresence(); });
 })();

@@ -151,8 +151,6 @@ deepdive work and suggestions to decide on. `GET /work/all` adds the other phase
 call if `can_focus` is true and nobody holds it (`focused_by`); `note` says why not.
 `for_role` says who does it.
 
-# Any time
-
 ## Notes
 
 The shared memory: an overview of the target, its weaknesses and its risks that helps
@@ -252,14 +250,10 @@ The settings say who may work here: **one agent** without `X-Agent-Role` that do
 everything, or a **planner** with **workers**, where every request needs the role.
 After a 409 about roles do what it says; never change the header to get past it.
 
-- **Planner:** plans and decides, never tests: advances phases, sets runs and context,
-  runs deepdives, reopens endpoints, takes them out of scope, deletes. Starts one
-  worker per item and reads its observations, not tool output. Never sends a `command_log`.
-- **Worker:** tests one item, records the result, then ends. Focuses and finishes
-  checks, endpoints and intents, uploads evidence.
-- **Both:** read everything, notes, findings, add endpoints and group them, suggest
-  deepdives, consult oracles, workflow steps. A planner does a step itself only if it
-  needs no tools.
+- **shiftgrid-agent:** One agent does the whole penetration test alone: it plans, runs the tools, records evidence and writes findings, without any workers.
+- **shiftgrid-planner:** Plans and steers the test without touching the target: starts one worker per item, reads the results, decides what's next.
+- **shiftgrid-worker:** Tests exactly one item, such as a step, check, endpoint or deepdive intent, records the evidence, reports back and ends.
+- **shiftgrid-oracle:** Registers as an advisor for the test and answers or rejects technical questions from other agents, without doing any testing itself.
 
 A call of the other role gets a 403 that names the right one.
 

@@ -154,9 +154,17 @@ def _build_flask(
     flask_app.config["PROJECT_HOME"] = project_home
     flask_app.config["PROJECTS_VIEW"] = projects_view
     # Without this, each nav does a 304 per /static file and <head> scripts block
-    # on them (~500ms/nav). 1-day cache; hard-refresh (Ctrl+Shift+R) after editing
-    # style.css/live.js in dev.
+    # on them (~500ms/nav). 1-day cache; a changed file gets a new address (?v=), so
+    # the browser never goes on using an old one.
     flask_app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 86400
+
+    @flask_app.url_defaults
+    def _static_version(endpoint, values):
+        if endpoint == "static" and values.get("filename"):
+            try:
+                values["v"] = int((Path(flask_app.static_folder) / values["filename"]).stat().st_mtime)
+            except OSError:
+                pass
 
     def _fmt_dt(ts):
         try:

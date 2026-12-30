@@ -113,7 +113,7 @@
 {%- endmacro %}
 
 {# Live-activity dot for a nav link: a small glowing agent mark shown only when
-   an agent or oracle is working under that section. workers = live_activity[sec]. #}
+   an agent or oracle was last seen under that section. workers = live_activity[sec]. #}
 {# A small AI-agent (bot) glyph. Two of them, overlapped, mean "several agents";
    the exact count is only on the hover card, never a number on the icon. #}
 {% macro agent_bot() -%}
@@ -130,15 +130,35 @@
 {%- endif -%}
 {%- endmacro %}
 
-{# Live-activity mark for a nav link: present only while an agent or oracle is
-   active under that section. workers = live_activity[sec], most-recent first.
-   data-ts (the most recent request, epoch ms) drives the glow/fade entirely on
-   the client, so it keeps moving without a reload; data-cards feeds the hover
-   card (one per agent). One bot = one agent; .is-multi (two bots) = several. #}
+{# What an agent decided about a deepdive for a weak result, with its reason on hover. #}
+{% macro deepdive_hint(r) -%}
+{%- if r.deepdive_decision and r.status in ('vulnerable', 'warning') -%}
+{%- set yes = r.deepdive_decision.start -%}
+<span class="ctx-icon-svg deepdive-hint{% if yes %} is-yes{% endif %}" tabindex="0" role="img" aria-label="Deepdive: {{ 'yes' if yes else 'no' }}" data-tooltip="# Deepdive: {{ 'yes' if yes else 'no' }}
+{{ r.deepdive_decision.reason }}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="5.5" r="2.5"/><path d="M12 9l3 3-3 3-3-3z"/><circle cx="18.5" cy="18.5" r="2.5"/><path d="M7.3 7.3l3.1 3.1M13.6 13.6l3.1 3.1"/>{% if not yes %}<path d="M4 20L20 4"/>{% endif %}</svg></span>
+{%- endif -%}
+{%- endmacro %}
+
+{# Who works inside a card, for its header: the same bot with the agent's name, or how
+   many there are. jobs = [(agent, what it does), ...]. With `folded` it shows only while
+   the card is folded, for cards whose open content has a mark on the item itself. #}
+{% macro work_mark(jobs, folded=False) -%}
+{%- set ns = namespace(cards=[]) -%}
+{%- for agent, task in jobs if agent -%}{%- set ns.cards = ns.cards + [dict(agent_card(agent), task=task)] -%}{%- endfor -%}
+{%- if ns.cards -%}
+{%- set name = ns.cards[0].alias if ns.cards | length == 1 else ns.cards | length ~ ' agents' -%}
+<span class="focus-mark focus-mark--inline focus-mark--named{% if folded %} only-folded{% endif %}" tabindex="0" role="img" aria-label="{{ name }} working here" data-cards='{{ ns.cards | tojson }}' data-cards-title="Working here">{{ agent_bot() }}<span>{{ name }}</span></span>
+{%- endif -%}
+{%- endmacro %}
+
+{# Live-activity mark for a nav link: present while an agent or oracle was last
+   seen under that section. workers = live_activity[sec], most-recent first.
+   data-cards holds one entry per agent: its age_ms drives the glow/fade entirely on
+   the client, so it keeps moving without a reload, and it feeds the hover card. One bot = one agent; .is-multi (two bots) = several. #}
 {% macro live_dot(workers) -%}
 {%- if workers -%}
 {%- set n = workers | length -%}
-<span class="nav-live{% if n > 1 %} is-multi{% endif %}" tabindex="0" role="img" aria-label="{{ n }} agent{{ 's' if n > 1 else '' }} active here" data-ts="{{ workers[0].ts_ms }}" data-cards='{{ workers | tojson }}'>{% if n > 1 %}<span class="nav-live-ghost" aria-hidden="true">{{ agent_bot() }}</span>{% endif %}<span class="nav-live-main">{{ agent_bot() }}</span></span>
+<span class="nav-live{% if n > 1 %} is-multi{% endif %}" tabindex="0" role="img" aria-label="{{ n }} agent{{ 's' if n > 1 else '' }} here" data-cards='{{ workers | tojson }}'>{% if n > 1 %}<span class="nav-live-ghost" aria-hidden="true">{{ agent_bot() }}</span>{% endif %}<span class="nav-live-main">{{ agent_bot() }}</span></span>
 {%- endif -%}
 {%- endmacro %}
 

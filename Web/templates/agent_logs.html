@@ -1,34 +1,275 @@
 {% extends "project_base.html" %}
 {% block title %}Agent logs - {{ project.name }}{% endblock %}
-{% block page_subtitle %}<span class="page-header-subtitle">what each agent did, newest first</span>{% endblock %}
+{% block page_subtitle %}<span class="page-header-subtitle">who is doing what, newest first</span>{% endblock %}
 {% block content %}
 <div id="agent-log" data-v="{{ version }}">{% include "_agent_logs_list.html" %}</div>
+<div class="endpoint-modal-backdrop run-window" id="run-window" hidden>
+  <div class="endpoint-modal" role="dialog" aria-modal="true" aria-labelledby="run-window-title">
+    <div class="endpoint-modal-head">
+      <h2 id="run-window-title"></h2>
+      <button type="button" class="endpoint-modal-close" id="run-window-close" aria-label="Close">&times;</button>
+    </div>
+    <div id="run-window-body"></div>
+  </div>
+</div>
 <script>
   // Follows the agents without reloading the page: asks every few seconds and
-  // swaps the list only when something was added. Commands you opened stay open.
+  // swaps the list only when something was added. What you opened stays open.
   (function () {
     var box = document.getElementById('agent-log');
     function opened() {
       return Array.prototype.map.call(box.querySelectorAll('details[open]'), function (d) { return d.dataset.key; });
     }
-    function refresh() {
+    // `go`: after a click, so right away and with everything new; `at` is the moment to show.
+    function refresh(go, at) {
       var picked = window.getSelection && String(window.getSelection());
-      if (document.hidden || picked) return;      // don't pull text away while it is being copied
+      // Don't pull text away while it is being copied, or what a tooltip or the agent list belongs to.
+      if (!go && (document.hidden || picked || pickerOpen() || document.querySelector('.rich-tooltip[data-visible="true"]'))) return;
       var q = new URLSearchParams(location.search);
       q.set('part', '1');
-      q.set('v', box.dataset.v);
+      if (go) back = at ? Math.floor(at.ts) : 0; else q.set('v', box.dataset.v);
+      var asked = location.search;
+      if (back) q.set('back', back);
       fetch(location.pathname + '?' + q, { credentials: 'same-origin', cache: 'no-store' })
         .then(function (r) { return r.status === 200 && !r.redirected ? r.text() : null; })
         .then(function (html) {
-          if (html === null) return;
-          var keep = opened();
+          if (html === null || asked !== location.search || (!go && pickerOpen())) return;
+          var keep = opened(), was = go ? null : place();
           box.innerHTML = html;
           box.dataset.v = box.firstElementChild.dataset.v;
-          box.querySelectorAll('details').forEach(function (d) { if (keep.indexOf(d.dataset.key) >= 0) d.open = true; });
+          restore(was);
+          if (at) { wanted = at; showWanted(); wanted = null; }
+          if (!win.hidden) fillWindow();
+          box.querySelectorAll('details').forEach(function (d) { d.open = keep.indexOf(d.dataset.key) >= 0; });
         })
         .catch(function () {});
     }
-    setInterval(refresh, 3000);
+    setInterval(function () { refresh(); }, 3000);
+
+    // Links within this page change it in place, so that the chart stays where it is.
+    function open(url, at) {
+      if (url !== location.href) history.pushState(null, '', url);
+      refresh(true, at);
+    }
+    box.addEventListener('click', function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      var track = e.target.closest('.team-track');
+      if (track) {        // the agent of this row, at the moment that was clicked
+        open(track.parentNode.querySelector('a.team-name').href, { ts: timeAt(track, e.clientX), agent: track.dataset.agent });
+        return;
+      }
+      var link = e.target.closest('a[href]');
+      if (!link || link.origin !== location.origin || link.pathname !== location.pathname) return;
+      e.preventDefault();
+      open(link.href);
+    });
+    window.addEventListener('popstate', function () { refresh(true); });
+
+    // ---- the log follows the mouse on the chart ----
+    var back = 0;               // how far back the log has to reach for what was pointed at
+    var loading = false, wanted = null;
+    function log() { return box.querySelector('.log-follow'); }
+    function rowsOf(agent) {
+      return Array.prototype.slice.call(log().querySelectorAll('.log-row')).filter(function (r) { return !agent || r.dataset.agent === agent; });
+    }
+    // Which entry is at the top of the log, to find it again after new ones came in.
+    function place() {
+      var el = log();
+      if (!el || !el.scrollTop) return null;
+      var top = el.getBoundingClientRect().top;
+      var row = rowsOf().find(function (r) { return r.getBoundingClientRect().bottom > top; });
+      return row && { ts: row.dataset.ts, agent: row.dataset.agent, off: row.getBoundingClientRect().top - top };
+    }
+    function restore(at) {
+      var row = at && log() && rowsOf(at.agent).find(function (r) { return r.dataset.ts === at.ts; });
+      if (row) log().scrollTop += row.getBoundingClientRect().top - log().getBoundingClientRect().top - at.off;
+    }
+    function timeAt(track, x) {
+      var points = JSON.parse(track.closest('.team').dataset.axis), r = track.getBoundingClientRect();
+      var pct = Math.max(0, Math.min(100, (x - r.left) / r.width * 100));
+      for (var i = 1; i < points.length; i++) {
+        var a = points[i - 1], b = points[i];
+        if (pct <= b[1]) return b[1] === a[1] ? b[0] : a[0] + (b[0] - a[0]) * (pct - a[1]) / (b[1] - a[1]);
+      }
+      return points[points.length - 1][0];
+    }
+    function unlight() { box.querySelectorAll('.log-row.is-lit, .log-row.is-here').forEach(function (r) { r.classList.remove('is-lit', 'is-here'); }); }
+    function showWanted() {
+      if (!wanted || !log()) return;
+      var all = rowsOf(), oldest = all.length ? +all[all.length - 1].dataset.ts : 0;
+      if (wanted.ts < oldest && box.querySelector('.log-more')) return loadBack(wanted.ts);
+      unlight();
+      var rows = wanted.agent ? rowsOf(wanted.agent) : all;
+      if (!rows.length) rows = all;
+      var best = null;
+      rows.forEach(function (r) { if (!best || Math.abs(r.dataset.ts - wanted.ts) < Math.abs(best.dataset.ts - wanted.ts)) best = r; });
+      if (!best) return;
+      if (wanted.agent && !selected()) rows.forEach(function (r) { r.classList.add('is-lit'); });
+      best.classList.add('is-here');
+      var el = log();
+      // Into the middle of what is in the window: the log can reach below it.
+      var top = el.getBoundingClientRect().top, seen = Math.min(el.clientHeight, window.innerHeight - top);
+      el.scrollTop += best.getBoundingClientRect().top - top - Math.max(44, (seen - best.offsetHeight) / 2);
+    }
+    function loadBack(ts) {
+      if (loading) return;
+      loading = true;
+      back = Math.floor(ts);
+      var q = new URLSearchParams(location.search);
+      q.set('part', '1');
+      q.set('back', back);
+      fetch(location.pathname + '?' + q, { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.status === 200 && !r.redirected ? r.text() : null; })
+        .then(function (html) {
+          var fresh = document.createElement('div');
+          fresh.innerHTML = html || '';
+          var part = fresh.querySelector('.log-follow');
+          if (!part || !log()) return;
+          // Only the log: the chart under the mouse stays as it is.
+          log().innerHTML = part.innerHTML;
+          loading = false;
+          var rows = rowsOf(), more = rows.length && +rows[rows.length - 1].dataset.ts <= ts;
+          if (more || !box.querySelector('.log-more')) showWanted();
+        })
+        .catch(function () {})
+        .then(function () { loading = false; });
+    }
+    function selected() { return new URLSearchParams(location.search).get('agent'); }
+    var frame = 0;
+    box.addEventListener('mousemove', function (e) {
+      var track = e.target.closest('.team-track');
+      if (!track) { if (wanted) { wanted = null; unlight(); } return; }
+      // With one agent in the log only its own row moves it. A planner has no row: any does.
+      var one = selected();
+      if (one && one !== track.dataset.agent && box.querySelector('.team-track[data-agent="' + CSS.escape(one) + '"]')) return;
+      wanted = { ts: timeAt(track, e.clientX), agent: !one && e.target.closest('.run-bar') ? track.dataset.agent : null };
+      if (!frame) frame = requestAnimationFrame(function () { frame = 0; showWanted(); });
+    });
+    box.addEventListener('mouseleave', function () { wanted = null; unlight(); });
+
+    // ---- the large time line ----
+    // Its content comes with the list, in a <template>, so it follows the agents too.
+    var win = document.getElementById('run-window'), winBody = document.getElementById('run-window-body');
+    var chart = null, opener = null;
+    function fillWindow() {
+      var source = chart && box.querySelector('template[data-chart="' + chart + '"]');
+      if (!source) return false;
+      var old = winBody.querySelector('.run-scroll'), top = old ? old.scrollTop : 0;
+      document.getElementById('run-window-title').textContent = source.dataset.title;
+      winBody.replaceChildren(source.content.cloneNode(true));
+      winBody.querySelector('.run-scroll').scrollTop = top;
+      return true;
+    }
+    function closeWindow() {
+      if (win.hidden) return;
+      win.hidden = true;
+      chart = null;
+      if (opener && opener.isConnected) opener.focus();
+    }
+    box.addEventListener('click', function (e) {
+      var open = !e.target.closest('a') && e.target.closest('[data-chart-open]');
+      if (!open) return;
+      chart = open.dataset.chartOpen;
+      winBody.replaceChildren();
+      if (!fillWindow()) return;
+      opener = open;
+      win.hidden = false;
+      document.getElementById('run-window-close').focus();
+    });
+    document.getElementById('run-window-close').addEventListener('click', closeWindow);
+    win.addEventListener('click', function (e) { if (e.target === win) closeWindow(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeWindow(); });
+
+    // ---- the agent list ----
+    function el(sel) { return box.querySelector(sel); }
+    function pickerOpen() { var pop = el('.log-pick-pop'); return !!pop && !pop.hidden; }
+    function items() { return Array.prototype.slice.call(box.querySelectorAll('.log-pick-item')); }
+    function shown() { return items().filter(function (i) { return !i.hidden; }); }
+    function mark(item) {
+      items().forEach(function (i) { i.classList.toggle('is-at', i === item); });
+      var input = el('.log-pick-search input');
+      if (item) { input.setAttribute('aria-activedescendant', item.id); item.scrollIntoView({ block: 'nearest' }); }
+      else input.removeAttribute('aria-activedescendant');
+    }
+    function toggle(open) {
+      if (!el('.log-pick')) return;
+      el('.log-pick-pop').hidden = !open;
+      el('.log-pick-btn').setAttribute('aria-expanded', String(open));
+      if (!open) return;
+      var input = el('.log-pick-search input');
+      input.value = '';
+      search();
+      input.focus();
+    }
+
+    // How well a word fits a text: 0 is best, -1 is not at all. Besides the plain word it
+    // takes its letters in order and close together ("rgstr"), and a typo or two.
+    function fit(word, text) {
+      var at = text.indexOf(word), n = word.length;
+      if (at >= 0) return !at || /[^a-z0-9]/.test(text[at - 1]) ? 0 : 1;
+      if (n < 3) return -1;
+      var best = Infinity;
+      for (var s = text.indexOf(word[0]); s >= 0; s = text.indexOf(word[0], s + 1)) {
+        for (var i = s, k = 0; i < text.length && k < n; i++) if (text[i] === word[k]) k++;
+        if (k === n) best = Math.min(best, i - s);
+      }
+      if (best <= n * 2) return 1 + best / n;
+      if (n < 4) return -1;
+      // Edits needed to turn the word into some part of the text.
+      var row = new Array(text.length + 1).fill(0);
+      for (var a = 1; a <= n; a++) {
+        var next = [a];
+        for (var b = 1; b <= text.length; b++) {
+          next[b] = Math.min(row[b] + 1, next[b - 1] + 1, row[b - 1] + (word[a - 1] === text[b - 1] ? 0 : 1));
+        }
+        row = next;
+      }
+      var edits = Math.min.apply(null, row);
+      return edits <= (n < 7 ? 1 : 2) ? 3 + edits : -1;
+    }
+    function search() {
+      var words = el('.log-pick-search input').value.toLowerCase().split(/[\s()]+/).filter(Boolean);
+      var list = el('.log-pick-list');
+      items().forEach(function (item, n) {
+        if (item.dataset.n === undefined) item.dataset.n = n;       // the order it came in
+        var total = 0;
+        var name = item.dataset.name.toLowerCase(), text = item.dataset.text.toLowerCase();
+        var kind = item.dataset.kind.toLowerCase();     // role and model: only as written
+        item.hidden = !words.every(function (w) {
+          var inName = fit(w, name), inText = fit(w, text);
+          if (inName < 0 && inText < 0) { total += 1; return kind.indexOf(w) >= 0; }
+          total += inName < 0 ? inText + 0.5 : inText < 0 ? inName : Math.min(inName, inText + 0.5);
+          return true;
+        });
+        item.score = total;
+      });
+      items().sort(function (a, b) { return a.score - b.score || a.dataset.n - b.dataset.n; })
+        .forEach(function (item) { list.appendChild(item); });
+      var found = shown();
+      el('.log-pick-none').hidden = found.length > 0;
+      list.scrollTop = 0;
+      mark(words.length ? found[0] : el('.log-pick-item[aria-selected="true"]') || found[0]);
+    }
+    box.addEventListener('click', function (e) {
+      if (e.target.closest('.log-pick-btn')) toggle(!pickerOpen());
+    });
+    box.addEventListener('input', function (e) { if (e.target.closest('.log-pick-search')) search(); });
+    box.addEventListener('keydown', function (e) {
+      if (!pickerOpen() || !e.target.closest('.log-pick')) return;
+      var found = shown(), at = found.indexOf(el('.log-pick-item.is-at'));
+      if (e.key === 'Escape') { e.preventDefault(); toggle(false); el('.log-pick-btn').focus(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (found.length) mark(found[(at + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length]);
+      } else if (e.key === 'Enter' && e.target.matches('input')) {
+        e.preventDefault();
+        if (found[at]) found[at].click();
+      }
+    });
+    document.addEventListener('click', function (e) { if (pickerOpen() && !e.target.closest('.log-pick')) toggle(false); });
+    box.addEventListener('focusout', function (e) {
+      if (pickerOpen() && e.relatedTarget && !e.relatedTarget.closest('.log-pick')) toggle(false);
+    });
   })();
 </script>
 {% endblock %}

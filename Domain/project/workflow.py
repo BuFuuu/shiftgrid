@@ -559,19 +559,18 @@ class WorkflowMixin:
         This is the figure shown in the browser-tab title, so it reflects the
         whole engagement rather than the workflow alone.
 
-        The per-endpoint contribution is an estimate. The endpoint count isn't
-        known up front, so an empty (or barely-populated) endpoints list would
-        otherwise let the project read near-100% before any endpoint testing has
-        begun. Until the real count overtakes it, the denominator reserves
-        ESTIMATED_ENDPOINTS endpoints' worth of per-endpoint checks; once more
-        endpoints exist than the estimate the real count is used, so completed
-        work can never overshoot the total."""
+        How many endpoints there will be isn't known up front, and an empty list
+        would let the project read near-100% before any endpoint testing. So while
+        the endpoint phase is still ahead, the total reserves room for at least
+        ESTIMATED_ENDPOINTS. From that phase on the endpoints that are there count,
+        and a finished project reads 100%."""
         wf_done, wf_total = self._workflow_step_counts(workflow)
         global_done, global_total = self.global_check_counts()
-        per_endpoint_checks = sum(1 for c in self.active_checklist if c.get("scope") == "per_endpoint")
-        estimated_endpoints = max(ESTIMATED_ENDPOINTS, len(self.endpoints))
-        ep_total = per_endpoint_checks * estimated_endpoints
-        ep_done = self.completed_endpoint_check_count()
+        ep_done, ep_total = self.endpoint_check_counts()
+        ahead = workflow.phases[self._phase_index(workflow, self.current_phase) + 1:]
+        if any(p.get("kind") == "endpoint" for p in ahead):
+            per_endpoint = sum(1 for c in self.active_checklist if c.get("scope") == "per_endpoint")
+            ep_total = max(ep_total, per_endpoint * ESTIMATED_ENDPOINTS)
         done = wf_done + global_done + ep_done
         total = wf_total + global_total + ep_total
         return round(done / total * 100) if total else 0

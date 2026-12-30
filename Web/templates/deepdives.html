@@ -39,6 +39,10 @@
 {% endif %}
 {%- endmacro %}
 
+{# Who recorded a fact, linked to that agent's log. The operator ("op") has none. #}
+{% macro made_by(agent) -%}
+{% if agent and agent.id %}{% if agent.alias == 'op' %}<span class="agent-tag dd-node-by">{{ agent.alias }}</span>{% else %}<a class="agent-tag dd-node-by" href="{{ url_for('web.agent_logs', agent=agent.id) }}" title="Open the log of {{ agent.alias or agent.id }}" onclick="event.stopPropagation();" onkeydown="event.stopPropagation();">{{ agent_bot() }}{{ agent.alias or agent.id }}{% if agent.role %}<span class="agent-tag-role">{{ agent.role[0] | upper }}</span>{% endif %}</a>{% endif %}{% endif %}
+{%- endmacro %}
 {% macro who(agent) -%}{{ agent.alias if agent and agent.alias else 'unknown' }}{%- endmacro %}
 
 <div class="floating-advance">
@@ -100,7 +104,9 @@
       <div class="endpoint-summary-meta">
         <span class="pill dd-status-pill dd-status-pill-{{ dd.status }}">{{ dd.status }}</span>
         {% if sm.needs_reasoning and not sm.reason_focused_by %}<span class="pill dd-reason-pill" data-tooltip="{{ 'Agents add ' ~ sm.missing_intents ~ ' more before they explore any' if sm.missing_intents else 'New facts arrived since the last reasoning' }}">{{ 'needs intents' if sm.missing_intents else 'needs reasoning' }}</span>{% endif %}
-        {{ focus_mark(sm.reason_focused_by, 'Reasoning:', inline=True) }}
+        {% set jobs = namespace(all=[(sm.reason_focused_by, 'planning the next intents')]) %}
+        {% for i in dd.intents if i.status == 'focused' %}{% set jobs.all = jobs.all + [(i.focused_by, i.title)] %}{% endfor %}
+        {{ work_mark(jobs.all) }}
         {% if dd.status in ('complete', 'abandoned', 'dismissed') and dd.closed_at %}
           <span class="done-at-stamp" title="{{ dd.status | capitalize }}">
             <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
@@ -209,6 +215,7 @@
                     {% endfor %}
                   </span>
                   <span class="dd-node-text">{{ it.text }}</span>
+                  {{ made_by(it.created_by) }}
                 </div>
               {% endif %}
             {% endfor %}
@@ -330,5 +337,5 @@
 {% include "_command_log_modal.html" %}
 {% endif %}
 
-<script src="{{ url_for('static', filename='deepdives.js', v='dd-6') }}"></script>
+<script src="{{ url_for('static', filename='deepdives.js') }}"></script>
 {% endblock %}

@@ -5,9 +5,17 @@ Two sources, merged by time:
   item. shiftGRID records these itself, so they are complete;
 - the commands it reported in a `command_log` with a finished step, check
   or deepdive fact. Those come with the result, so not while it still works,
-  and only as far as the agent reported them."""
+  and only as far as the agent reported them.
+
+The page opens with everyone: the latest workers as lines under the planner that started
+them, "nickname (task)", and below that what all agents did. With ?agent= the log is
+that of one agent; the workers stay above it. A worker's task is the item it claimed first. shiftGRID doesn't see
+a worker being started, only its first request; the planner that was active last before it
+counts as the one."""
 
 import re
+import time
+from bisect import bisect_right
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -19,6 +27,10 @@ from Domain.command_log import target_commands
 from ..routes import web_bp, require_loaded, service, _common_ctx, OPERATOR_AGENT
 
 PAGE = 300
+LATEST_WORKERS = 14         # shown on top before "Show all"
+SILENT_MS = 10 * 60_000     # a worker that holds an item this long without a request may be gone
+PAUSE_MS = 60_000           # longer without a request between two items: it wasn't working then
+STARTING_MS = 100_000       # a new worker may take this long to its first item
 SHOW = {
     "actions": "Actions",
     "commands": "Commands",
@@ -120,6 +132,9 @@ class _Items:
         self.endpoints = {e["id"]: e["name"] for e in project.endpoints}
         self.findings = {f["id"]: f["title"] for f in project.findings}
         self.deepdives = {d["id"]: d.get("title") for d in project.deepdives}
+        # Every deepdive's first intent has the same title, so that one goes by its deepdive.
+        self.intents = {(d["id"], i["id"]): i.get("title") for d in project.deepdives
+                        for i in d.get("intents") or [] if i.get("kind") != "bootstrap"}
         self.oracles = {o["id"]: o["nickname"] for o in project.oracles}
         self.consultations = {c["id"]: c for c in project.consultations}
         self.phases = {p["id"]: p.get("name") for p in workflow.phases}
@@ -128,6 +143,16 @@ class _Items:
             for step in phase.get("steps", []):
                 step_id = step.get("id") or step.get("check")
                 self.steps[step_id] = (phase["id"], step.get("title") or step.get("name") or self.checks.get(step_id))
+
+    def task(self, ids: dict) -> dict | None:
+        """The item an agent claimed (activity.item_of), as {name, link, section}."""
+        found = self.find(ids) if ids else None
+        if not found:
+            return None
+        section = ("deepdives" if "deepdive_id" in ids else "endpoints" if "endpoint_id" in ids
+                   else "checklist" if "check_id" in ids else "workflow")
+        intent = self.intents.get((ids.get("deepdive_id"), ids.get("intent_id")))
+        return {"name": intent or found[0], "link": found[1], "section": section}
 
     def find(self, ids: dict) -> tuple[str, str | None] | None:
         """(name, link) of the most specific item the ids point at."""
@@ -253,11 +278,257 @@ def _agents(rows: list[dict]) -> list[dict]:
     return sorted(seen.values(), key=lambda a: -a["last"])
 
 
-def _by_day(rows: list[dict], tz_name: str | None) -> list[dict]:
+def _tell_apart(entries: list[dict]) -> dict[tuple, str]:
+    """{(id, nickname): id to show it under}, for agents that worked under another one's id.
+    A worker can pick up the id file of an earlier one by mistake. It gives itself away by
+    its own nickname after a pause, or by a nickname that another id already has. Without
+    either, the agent just changed its nickname."""
+    names: dict[tuple, str] = {}
+    own: dict[str, str] = {}            # id -> its first nickname
+    last: dict[str, int] = {}           # id -> its last request
+    for e in entries:       # oldest first
+        i, alias = e["agent"]["id"], e["agent"].get("alias") or e["agent"]["id"]
+        if (i, alias) not in names:
+            names[(i, alias)] = i
+            if own.setdefault(i, alias) != alias:
+                other = next((o for o, name in own.items() if name == alias and e["ts"] - last[o] < 10 * PAUSE_MS), None)
+                if other or e["ts"] - last[i] > PAUSE_MS:
+                    names[(i, alias)] = other or f"{i}.{alias}"
+        last[i] = e["ts"]
+        last[names[(i, alias)]] = e["ts"]
+    return names
+
+
+def name_tasks(sections: dict[str, list[dict]], project, workflow) -> dict[str, list[dict]]:
+    """presence.by_section with each agent's claimed item by name instead of its ids."""
+    if any(a["task"] for agents in sections.values() for a in agents):
+        items = _Items(project, workflow)
+        for agents in sections.values():
+            for a in agents:
+                a["task"] = (items.task(a["task"]) or {}).get("name", "")
+    return sections
+
+
+def _span(ms: int) -> str:
+    s = max(0, round(ms / 1000))
+    if s < 60:
+        return f"{s}s"
+    if s < 3600:
+        return f"{s // 60}m {s % 60:02d}s"
+    return f"{s // 3600}h {s % 3600 // 60:02d}m"
+
+
+def _worker(agent: dict, entries: list[dict], items: _Items, now: int) -> dict:
+    """One worker as its line on the page: what it was started for and how that stands."""
+    held, tasks = [], []
+    # A bar per item, from the first request for it to the last. What an agent reads before
+    # it claims an item, and writes up after it, belongs to that item. A long pause doesn't.
+    edges, pause, before = [entries[0]["ts"]], None, entries[0]["ts"]
+    for e in entries:       # oldest first
+        if not held and e["ts"] - before > PAUSE_MS:
+            pause = (before, e["ts"])
+        before = e["ts"]
+        if (item := activity.claim(e)):
+            if item not in tasks:
+                if tasks:
+                    edges += pause or (e["ts"], e["ts"])
+                tasks.append(item)
+            pause = None
+            held = [h for h in held if h != item] + [item]
+        elif (item := activity.release(e)):
+            held = [h for h in held if h != item]
+    first, last = entries[0]["ts"], entries[-1]["ts"]
+    if held:
+        state = "silent" if now - last > SILENT_MS else "working"
+    elif tasks:
+        state = "done"
+    else:
+        state = "starting" if now - last <= STARTING_MS else "none"
+    end = now if state == "working" else last
+    edges.append(end)
+    bars = [{"task": items.task(t), "start": a, "end": b} for t, a, b in zip(tasks or [{}], edges[::2], edges[1::2])]
+    return {**agent, "bars": bars, "first": first, "last": last, "end": end, "state": state,
+            "task": items.task(tasks[0]) if tasks else None, "more": [t for i in tasks[1:] if (t := items.task(i))],
+            "took": _span(sum(b["end"] - b["start"] for b in bars)), "quiet": _span(now - last)}
+
+
+class _Axis:
+    """One time line for bars above each other, in percent: what is above each other ran
+    at the same time. Long pauses in which nobody worked are cut short (`cuts`)."""
+
+    def __init__(self, spans: list[tuple[int, int]]):
+        busy: list[list[int]] = []
+        for a, b in sorted(spans):
+            if busy and a <= busy[-1][1]:
+                busy[-1][1] = max(busy[-1][1], b)
+            else:
+                busy.append([a, b])
+        self.busy = busy
+        pause = max(1, sum(b - a for a, b in busy) // 20)
+        self.times, places, self.long = [], [], []
+        at = 0
+        for n, (a, b) in enumerate(busy):
+            if n:
+                gap = a - busy[n - 1][1]
+                at += min(gap, pause)
+                if gap > pause:
+                    self.long.append((busy[n - 1][1], a))
+            self.times += [a, b]
+            places += [at, at + b - a]
+            at += b - a
+        self.places = [p / max(1, at) * 100 for p in places]
+
+    def at(self, ts: int) -> float:
+        n = bisect_right(self.times, ts)
+        if n == 0:
+            return 0.0
+        if n == len(self.times):
+            return 100.0
+        a, b = self.times[n - 1], self.times[n]
+        x, y = self.places[n - 1], self.places[n]
+        return x + (y - x) * (ts - a) / max(1, b - a)
+
+    def bar(self, start: int, end: int, least: float) -> dict:
+        left = self.at(start)
+        width = min(100, max(least, self.at(end) - left))
+        return {"left": round(min(left, 100 - width), 2), "width": round(width, 2)}
+
+    def cuts(self) -> list[dict]:
+        return [{"left": round((self.at(a) + self.at(b)) / 2, 2), "took": _span(b - a)} for a, b in self.long]
+
+    def ticks(self, clock) -> list[dict]:
+        """Times to write along the axis, at most about eight."""
+        total = sum(b - a for a, b in self.busy)
+        step = next((s for s in (10, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200) if total / 1000 / s <= 8), 14400) * 1000
+        out: list[dict] = []
+        edges = [self.busy[0][0], *(t for gap in self.long for t in gap), self.busy[-1][1]]
+        for a, b in zip(edges[::2], edges[1::2]):       # the parts between the long pauses
+            for ts in range(-(-a // step) * step, b + 1, step):
+                left = self.at(ts)
+                if left <= 96 and (not out or left - out[-1]["left"] >= 7):
+                    out.append({"left": round(left, 2), "label": clock(ts, step < 60_000)})
+        return out
+
+
+def _clock(tz_name: str | None):
+    tz = _zone(tz_name)
+    return lambda ts, seconds=True: f"{datetime.fromtimestamp(ts / 1000, tz=tz):{'%H:%M:%S' if seconds else '%H:%M'}}"
+
+
+def _merge(marks: list[dict]) -> list[dict]:
+    """Marks that would lie on top of each other as one that lists them all."""
+    out: list[dict] = []
+    last: dict[bool, dict] = {}
+    for m in marks:
+        line = f"{m['time']}  {m['text']}"
+        near = last.get(m["finding"])
+        if near and m["left"] - near["left"] < 0.7:
+            near["lines"].append(line)
+        else:
+            last[m["finding"]] = {**m, "lines": [line]}
+            out.append(last[m["finding"]])
+    return out
+
+
+def _chart(team: dict, recorded: list[dict], items: _Items, clock) -> dict:
+    """The large time line of a team: the planner, then its workers in the order of
+    the small one, each with a bar per item and a mark per finding."""
+    planner = team["planner"]
+    workers = team["workers"]
+    own: dict[str, list[dict]] = {}
+    for e in recorded:
+        own.setdefault(e["agent"]["id"], []).append(e)
+    rows = [dict(w) for w in workers]
+    steps = []
+    if planner:
+        # A planner is not busy with one item from start to end, so its bars are only the
+        # items it took itself, and everything else it did is a thin mark.
+        entries = own.get(planner["id"]) or []
+        bars, taken = [], {}
+        for e in entries:
+            if (item := activity.claim(e)):
+                taken.setdefault(tuple(sorted(item.items())), e["ts"])
+            elif (item := activity.release(e)) and (start := taken.pop(tuple(sorted(item.items())), None)):
+                bars.append({"task": items.task(item), "start": start, "end": e["ts"]})
+        first, last = (entries[0]["ts"], entries[-1]["ts"]) if entries else (0, 0)
+        steps = [e for e in entries if not e["call"].startswith("GET ") and (e.get("code") or 0) < 400]
+        rows.insert(0, {**planner, "bars": bars, "first": first, "last": last, "end": last, "state": None,
+                        "task": None, "more": [], "took": _span(last - first), "is_planner": True})
+    spans = [(b["start"], b["end"]) for r in rows for b in r["bars"]] + [(e["ts"], e["ts"]) for e in steps]
+    axis = _Axis(spans)
+    for r in rows:
+        r["bars"] = [{**b, **axis.bar(b["start"], b["end"], 0.6), "from": clock(b["start"]), "to": clock(b["end"]),
+                      "took": _span(b["end"] - b["start"])} for b in r["bars"]]
+        r["marks"] = []
+        for e in (steps if r.get("is_planner") else own.get(r["id"]) or []):
+            found = e["call"] == "POST /finding" and (e.get("code") or 0) < 400
+            if found or r.get("is_planner"):
+                a = _action(e, items)
+                r["marks"].append({"left": round(axis.at(e["ts"]), 2), "finding": found, "time": clock(e["ts"]),
+                                   "link": a["item"][1] if a["item"] else None,
+                                   "text": f"{a['before']}{a['item'][0] if a['item'] else a['plain'] or ''}{a['after']}"})
+        r["findings"] = sum(1 for m in r["marks"] if m["finding"])
+        r["marks"] = _merge(r["marks"])
+        r["from"], r["to"] = clock(r["first"]), clock(r["end"])
+    # How many workers ran at once, from every start and end.
+    work = [b for w in workers for b in w["bars"]]
+    edges = sorted([(b["start"], 1) for b in work] + [(b["end"], -1) for b in work])
+    now_at, most, idle, before = 0, 0, 0, None
+    for ts, step in edges:
+        if now_at == 0 and before is not None:
+            idle += ts - before
+        now_at += step
+        most, before = max(most, now_at), ts
+    sections = [k for k in ("workflow", "checklist", "endpoints", "deepdives")
+                if any(b["task"] and b["task"]["section"] == k for r in rows for b in r["bars"])]
+    return {"rows": rows, "ticks": axis.ticks(clock), "cuts": axis.cuts(), "most": most, "idle": _span(idle) if idle >= 1000 else None,
+            "took": _span(max(w["end"] for w in workers) - min(w["first"] for w in workers)), "sections": sections,
+            "findings": sum(r["findings"] for r in rows)}
+
+
+def _teams(recorded: list[dict], agents: list[dict], items: _Items) -> list[dict]:
+    """[{planner, workers}], the last active team first and in it the newest worker first.
+    `planner` is None for workers without one."""
+    now = int(time.time() * 1000)
+    by_agent: dict[str, list[dict]] = {}
+    for e in recorded:
+        by_agent.setdefault(e["agent"]["id"], []).append(e)
+    planners = {a["id"]: [e["ts"] for e in by_agent[a["id"]]] for a in agents
+                if a["role"] == "planner" and a["id"] in by_agent}
+
+    def started_by(ts: int) -> str | None:
+        """The planner whose last request before `ts` is the most recent one."""
+        before = {p: seen[i - 1] for p, seen in planners.items() if (i := bisect_right(seen, ts))}
+        return max(before, key=before.get) if before else next(iter(planners), None)
+
+    teams: dict[str | None, dict] = {a["id"]: {"planner": a, "workers": []} for a in agents if a["id"] in planners}
+    for a in agents:
+        if a["role"] == "worker" and a["id"] in by_agent:
+            w = _worker(a, by_agent[a["id"]], items, now)
+            teams.setdefault(started_by(w["first"]), {"planner": None, "workers": []})["workers"].append(w)
+    out = [t for t in teams.values() if t["workers"]]
+    for t in out:
+        t["workers"].sort(key=lambda w: -w["first"])
+        t["working"] = sum(1 for w in t["workers"] if w["state"] == "working")
+    return out
+
+
+def _starts(teams: list[dict]) -> list[dict]:
+    """A line in the planner's log for each worker it started."""
+    return [{"kind": "start", "ts": w["first"], "agent": t["planner"], "worker": w, "read": False, "outcome": None,
+             "section": w["task"]["section"] if w["task"] else ""}
+            for t in teams if t["planner"] for w in t["workers"]]
+
+
+def _zone(tz_name: str | None):
     try:
-        tz = ZoneInfo(tz_name or "Europe/Berlin")
+        return ZoneInfo(tz_name or "Europe/Berlin")
     except (ZoneInfoNotFoundError, ValueError):
-        tz = timezone.utc
+        return timezone.utc
+
+
+def _by_day(rows: list[dict], tz_name: str | None) -> list[dict]:
+    tz = _zone(tz_name)
     days: list[dict] = []
     for r in rows:
         at = datetime.fromtimestamp(r["ts"] / 1000, tz=tz)
@@ -275,7 +546,8 @@ def _version(project) -> str:
         seen = f"{stat.st_mtime_ns}-{stat.st_size}"
     except OSError:
         seen = "0"
-    return f"{project.id}-{seen}-{project.data.get('updated_at', 0)}"
+    # Twice a minute anyway: how long a worker has been at it changes by itself.
+    return f"{project.id}-{seen}-{project.data.get('updated_at', 0)}-{int(time.time() // 30)}"
 
 
 @web_bp.get("/project/agent-logs")
@@ -290,10 +562,16 @@ def agent_logs():
     agent = request.args.get("agent") or None
     show = request.args.get("show") if request.args.get("show") in SHOW else "all"
     limit = max(PAGE, min(request.args.get("limit", PAGE, type=int), 20_000))
+    every_worker = request.args.get("workers") == "all"
 
     items = _Items(project, s.workflow_for(project))
     recorded = activity.read(project.folder)
-    rows = [_action(e, items) for e in recorded] + _commands(project, items)
+    commands = _commands(project, items)
+    shown_as = _tell_apart(recorded)
+    for e in recorded + commands:
+        i = e["agent"].get("id")
+        e["agent"] = {**e["agent"], "id": shown_as.get((i, e["agent"].get("alias") or i), i)}
+    rows = [_action(e, items) for e in recorded] + commands
     rows.sort(key=lambda r: r["ts"])
     agents = _agents(rows)
     refused = lambda r: (r["outcome"] or ("",))[0] in ("refused", "failed")     # noqa: E731
@@ -303,13 +581,36 @@ def agent_logs():
         "refused": refused,
         "all": lambda r: True,
     }[show]
-    rows = [r for r in reversed(rows) if wanted(r) and (agent is None or r["agent"]["id"] == agent)]
+    teams = _teams(recorded, agents, items)
+    workers = {w["id"]: {**w, "planner": t["planner"]} for t in teams for w in t["workers"]}
+    rows = [r for r in sorted(rows + _starts(teams), key=lambda r: -r["ts"]) if wanted(r)]
+    clock = _clock(project.timezone)
+    latest = {w["id"] for w in sorted(workers.values(), key=lambda w: -w["first"])[:LATEST_WORKERS]}
+    for t in teams:
+        t["shown"] = [w for w in t["workers"] if every_worker or w["id"] in latest or w["id"] == agent or w["state"] == "working"]
+        axis = _Axis([(b["start"], b["end"]) for w in t["shown"] for b in w["bars"]])
+        # Its points, so that the page knows which time is under the mouse.
+        t["ticks"] = axis.ticks(clock)
+        t["axis"] = [[ts, round(x, 3)] for ts, x in zip(axis.times, axis.places)]
+        for w in t["shown"]:
+            w["small"] = [{**b, **axis.bar(b["start"], b["end"], 1.5), "from": clock(b["start"]), "to": clock(b["end"]),
+                           "took": _span(b["end"] - b["start"])} for b in w["bars"]]
+        t["chart"] = _chart(t, recorded, items, clock)
+    if agent:
+        rows = [r for r in rows if r["agent"]["id"] == agent]
+    if back := request.args.get("back", 0, type=int):       # the page wants to show this moment
+        limit = min(20_000, max(limit, sum(1 for r in rows if r["ts"] >= back) + 40))
     return render_template(
         "_agent_logs_list.html" if part else "agent_logs.html",
         section="agent_logs",
         version=version,
         agents=agents,
         agent=agent,
+        teams=[t for t in teams if t["shown"]],
+        hidden_workers=len(workers) - sum(len(t["shown"]) for t in teams),
+        worker=workers.get(agent),
+        workers=workers,
+        every_worker=every_worker,
         show=show,
         show_options=SHOW,
         days=_by_day(rows[:limit], project.timezone),

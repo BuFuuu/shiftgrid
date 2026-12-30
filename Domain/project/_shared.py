@@ -237,12 +237,10 @@ CHECK_RESULT_STATUSES = ("failed", "passed", "warning", "vulnerable", "not appli
 WORKFLOW_STEP_STATUSES = ("pending", "focused", "done", "skipped")
 ENDPOINT_STATUSES = ("todo", "focused", "tested", "out-of-scope")
 
-# Assumed endpoint count for the project-wide progress estimate. The real number
-# isn't known up front — a tester adds endpoints as they're discovered — so the
-# overall-progress denominator (see WorkflowMixin.overall_progress) reserves room
-# for this many endpoints' worth of per-endpoint checks until the actual count
-# overtakes it. Keeps the browser-tab "% done" from reading near-complete before
-# any endpoint testing has begun.
+# Assumed endpoint count for the project-wide progress estimate, until the endpoint
+# phase begins and the real number is known (see WorkflowMixin.overall_progress).
+# Keeps the browser-tab "% done" from reading near-complete before any endpoint
+# testing has begun.
 ESTIMATED_ENDPOINTS = 20
 
 # Single source of truth for which status edges are legal. Same->same is always

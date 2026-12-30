@@ -110,7 +110,7 @@ def project_presence():
     s = service()
     if not s.is_loaded:
         return jsonify({"loaded": False, "sections": {}})
-    return jsonify({"loaded": True, "sections": presence.by_section(s.current.id)})
+    return jsonify({"loaded": True, "sections": _live_agents(s.current, s.workflow_for(s.current))})
 
 
 @web_bp.get("/")
@@ -180,6 +180,11 @@ def project_root():
     return redirect(url_for(_project_home()))
 
 
+def _live_agents(project, wf) -> dict:
+    """Who is active on which page, each with the name of the item it works on."""
+    return agent_logs.name_tasks(presence.by_section(project.id), project, wf)
+
+
 def _common_ctx():
     s = service()
     project = s.current
@@ -196,7 +201,7 @@ def _common_ctx():
         "workflow_terminal": project.is_workflow_terminal(wf),
         "workflow_progress": project.workflow_progress(wf),
         "overall_progress": project.overall_progress(wf),
-        "live_activity": presence.by_section(project.id),
+        "live_activity": _live_agents(project, wf),
     }
 
 

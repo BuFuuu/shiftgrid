@@ -7,10 +7,11 @@ cause a write on every call). A restart clears it, which is the right meaning of
 
 An agent is "present" on exactly one menu section: the one its most recent API
 request maps to (see ``section_for``). A request that belongs to no page, such as
-reading the credentials, leaves it where it was. ``by_section`` returns, per section, the
-agents active within the last 30 minutes, most-recently-active first. The nav
-decides glow/fade from each agent's timestamp on the client, so this module just
-reports timestamps and never has to be polled on a timer server-side.
+reading the credentials, leaves it where it was. ``by_section`` returns the agents per
+section, most-recently-active first. An agent stays: its icon gets dimmer the longer it
+is quiet, but doesn't go. Only a worker that finished its item leaves, a few seconds
+after its last request. The nav does the glow and fade on the client (live.js), so this
+module just reports ages and never has to be polled on a timer server-side.
 """
 
 from __future__ import annotations
@@ -18,10 +19,12 @@ from __future__ import annotations
 import time
 from threading import Lock
 
-# After this long without any request, an agent drops off the menu entirely.
-WINDOW_S = 30 * 60
-# Within this, the icon glows; between GLOW_S and WINDOW_S it fades (client-side).
-GLOW_S = 5 * 60
+# A worker that is done is still reported this long after its last request. The icon
+# fades in 5 seconds (live.js), from when the page hears of it, which can take 5 more.
+DONE_S = 10
+# How long an agent's details are kept for the card on an item it still holds: a scan
+# can run for minutes without a request.
+KEEP_S = 30 * 60
 
 # Longest sensible prefix of the API route -> the menu section its icon sits on.
 # Checked in order, so list the more specific prefixes first. Paths are the
@@ -78,7 +81,7 @@ def record(
         before = _SEEN.get(agent_id, {})
         # A request without the header keeps what the agent reported before.
         names = names or before.get("skills", [])
-        if section == _FALLBACK and before and before["project_id"] == project_id and now - before["ts"] <= WINDOW_S:
+        if section == _FALLBACK and before and before["project_id"] == project_id and now - before["ts"] <= KEEP_S:
             section = before["section"]
         _SEEN[agent_id] = {
             "skills": names,
@@ -90,13 +93,28 @@ def record(
             "path": path,
             "section": section,
             "ts": now,
+            **({"task": before["task"], "done": before["done"]}
+               if before and before["project_id"] == project_id else {"task": {}, "done": False}),
         }
 
 
+def progress(agent_id: str, *, claimed: dict, released: dict) -> None:
+    """The item (its ids) that the request just recorded claimed, or settled or handed back."""
+    with _LOCK:
+        r = _SEEN.get(agent_id)
+        if r is None:
+            return
+        if claimed:
+            r["task"], r["done"] = claimed, False
+        elif released:
+            r["done"] = True
+
+
 def by_section(project_id: str | None, *, now: float | None = None) -> dict[str, list[dict]]:
-    """{section: [worker, ...]} for agents active in the last WINDOW_S, each
-    worker most-recently-active first. ``ts_ms`` lets the client animate the
-    glow/fade without a reload; ``what`` is the last request as method + route."""
+    """{section: [worker, ...]}, each worker most-recently-active first. ``age_ms`` lets the
+    client animate the glow/fade without a reload, whatever its own clock says; ``done`` is
+    a worker that finished its item; ``task`` holds the ids of the item it claimed last;
+    ``what`` is the last request as method + route."""
     now = time.time() if now is None else now
     with _LOCK:
         records = list(_SEEN.items())
@@ -108,7 +126,9 @@ def by_section(project_id: str | None, *, now: float | None = None) -> dict[str,
         if project_id is not None and rp is not None and rp != project_id:
             continue
         age = now - r["ts"]
-        if age > WINDOW_S:
+        # Workers do one item and end. Every other agent goes on after finishing one.
+        done = r["done"] and r["role"] == "worker"
+        if done and age > DONE_S:
             continue
         out.setdefault(r["section"], []).append({
             "id": agent_id,
@@ -120,6 +140,9 @@ def by_section(project_id: str | None, *, now: float | None = None) -> dict[str,
             "path": r["path"],
             "what": f'{r["method"]} {r["path"]}',
             "ts_ms": int(r["ts"] * 1000),
+            "age_ms": int(age * 1000),
+            "done": done,
+            "task": r["task"],
         })
     for workers in out.values():
         workers.sort(key=lambda w: w["ts_ms"], reverse=True)
@@ -128,11 +151,11 @@ def by_section(project_id: str | None, *, now: float | None = None) -> dict[str,
 
 def card_for(tag: dict, project_id: str | None) -> dict:
     """The hover card for the agent behind a stored {id, alias, role?} tag (a
-    focus mark). Live details are added only while the agent is present, so
+    focus mark). Live details are added only while the agent is remembered (KEEP_S), so
     after a restart or a long silence the card shows just what the tag holds."""
     with _LOCK:
         r = dict(_SEEN.get(tag.get("id")) or {})
-    if r and (r["project_id"] not in (None, project_id) or time.time() - r["ts"] > WINDOW_S):
+    if r and (r["project_id"] not in (None, project_id) or time.time() - r["ts"] > KEEP_S):
         r = {}
     card = {
         "id": tag.get("id"),

@@ -311,16 +311,13 @@ class EndpointsMixin:
             "candidates": self.endpoint_testing_candidates(),
         }
 
-    def completed_endpoint_check_count(self) -> int:
-        """How many per-endpoint check results, summed across every endpoint,
-        have moved off 'pending'. Any settled status counts as done — the same
-        rule the endpoint testing view uses for its per-endpoint progress."""
-        done = 0
-        for endpoint in self.endpoints:
-            for link in self._endpoint_check_progress(endpoint):
-                if link.get("status", "pending") != "pending":
-                    done += 1
-        return done
+    def endpoint_check_counts(self) -> tuple[int, int]:
+        """(settled, total) per-endpoint checks across every endpoint in scope. Any
+        status but 'pending' counts as settled, the same rule the endpoint testing
+        view uses for its per-endpoint progress."""
+        checks = [c for e in self.endpoints if e.get("status") != "out-of-scope"
+                  for c in self._endpoint_check_progress(e)]
+        return sum(1 for c in checks if c.get("status", "pending") != "pending"), len(checks)
 
     def _unfinished_endpoint_checks(self, endpoint: dict) -> list[dict]:
         return [c for c in self._endpoint_check_progress(endpoint) if c.get("status", "pending") == "pending"]

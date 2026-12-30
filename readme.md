@@ -12,7 +12,7 @@
 An open-source **harness** for agentic pentesting with human oversight. You point your agent (or agents) at shiftGRID's API and from there it knows the scope, follows the prompts and works through the checklists. 
 Test observations, notes.md and a findings list help keep track of all actions and provide transparency and traceability. At any point, you can switch agents or continue testing yourself. The shiftGRID is the extended context window. *(This text is typed by actual fingers)* [MIT license](LICENSE): no strings attached, forever free.
 
-https://github.com/user-attachments/assets/5334d3d4-d784-491f-aead-cb91fb046566
+[https://github.com/user-attachments/assets/5334d3d4-d784-491f-aead-cb91fb046566](https://github.com/user-attachments/assets/3704296f-c770-49bd-830f-fcbadd66f2fc)
 
 # Installation
 
@@ -52,8 +52,6 @@ After start:
 The tool is independent of the workflows, checklists, agents, and models you use. As a result, a simple workflow using a low-cost model can produce dramatically different output from a more detailed workflow using premium models running concurrently.
 
 # Technical details
-
-A screen recording of a real run, from the agent's terminal to the web UI: [technical-details.gif](Media/technical-details.gif) · [shiftGRID demo on X](https://x.com/_shiftgrid/status/2083610857854931267)
 
 shiftGRID runs on two local ports: a web UI for the human operator and an API for agents. Agents start at `/api/v1/help`; the full spec is at `/api/v1/openapi.json`. Several agents can work one project at once, so every request carries `X-Agent-Id` and `X-Agent-Alias` headers.
 
